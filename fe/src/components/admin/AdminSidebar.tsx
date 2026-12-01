@@ -41,6 +41,7 @@ const ADMIN_NAV = [
     group: "Tranh chấp & Tài chính",
     items: [
       { id: "04", title: "Tranh chấp & Hoàn tiền", href: "/admin/04-disputes-refunds", icon: "dispute" },
+      { id: "19", title: "Doanh thu", href: "/admin/19-revenue", icon: "chart" },
       { id: "05", title: "Giao dịch", href: "/admin/05-transactions", icon: "dollar" },
       { id: "15", title: "Voucher", href: "/admin/15-vouchers", icon: "dollar" },
       { id: "16", title: "Ngân sách khuyến mãi", href: "/admin/16-promo-budgets", icon: "dollar" },

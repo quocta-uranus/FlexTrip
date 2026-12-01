@@ -54,6 +54,27 @@ describe('ADMIN-06 analytics', () => {
     expect((await api.get('/admin/analytics/timeseries?granularity=year')).status).toBe(400);
   });
 
+  it('revenue totals, monthly series and breakdowns', async () => {
+    const { api } = await setup();
+    const res = await api.get('/admin/analytics/revenue?from=2026-09-01&to=2026-09-30&granularity=month');
+    expect(res.status).toBe(200);
+    expect(res.body.totals).toMatchObject({ gmv: 4_000_000, platformFee: 400_000, orders: 2, refunded: 0 });
+    const { totals } = res.body;
+    expect(totals.platformFee + totals.staffFee + totals.providerNet + totals.returned + totals.unsettled).toBe(totals.gmv);
+
+    const first = await h.prisma.payment.findFirstOrThrow({ where: { totalAmount: 3_000_000 } });
+    await h.prisma.payment.update({ where: { id: first.id }, data: { refundedAmount: 500_000, providerNet: { decrement: 500_000 } } });
+    const after = (await api.get('/admin/analytics/revenue?from=2026-09-01&to=2026-09-30&granularity=month')).body.totals;
+    expect(after).toMatchObject({ returned: 500_000, refunded: 500_000, unsettled: totals.unsettled });
+    expect(res.body.changes.gmv).toBe(100);
+    expect(res.body.series).toEqual([{ bucket: '2026-09-01', gmv: 4_000_000, platformFee: 400_000, orders: 2 }]);
+    expect(res.body.byCategory).toEqual([
+      { category: 'BEACH', gmv: 3_000_000, platformFee: 300_000, orders: 1 },
+      { category: 'TREKKING', gmv: 1_000_000, platformFee: 100_000, orders: 1 },
+    ]);
+    expect(res.body.topProviders).toEqual([expect.objectContaining({ gmv: 4_000_000, platformFee: 400_000, orders: 2 })]);
+  });
+
   it('dashboard counters and recent activity', async () => {
     const { api, admin, t1 } = await setup();
     const booking = await h.prisma.booking.findFirstOrThrow({ where: { travelerId: t1.id } });
