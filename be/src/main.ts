@@ -43,6 +43,7 @@ async function bootstrap() {
   await app.listen(port);
   console.log(`Backend running on http://localhost:${port}`);
   console.log(`Swagger docs: http://localhost:${port}/api/docs`);
+  console.log(`Backend started at ${new Date().toISOString()}`);
 }
 bootstrap();
 
