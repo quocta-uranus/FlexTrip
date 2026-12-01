@@ -418,6 +418,7 @@ export interface StaffRule {
 export interface AssignableBooking {
   id: string;
   status: BookingStatus;
+  createdAt: string;
   startDate: string;
   endDate: string;
   listing: { id: string; title: string; location: string };

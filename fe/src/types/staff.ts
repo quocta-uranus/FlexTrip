@@ -50,6 +50,7 @@ export interface StaffTaskSchedule {
 export interface StaffBooking {
   id: string;
   status: string;
+  createdAt: string;
   startDate: string;
   endDate: string;
   deliveryMethod: 'PICKUP' | 'DELIVERY';

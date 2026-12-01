@@ -101,7 +101,8 @@ export class StaffOperationsService {
       this.prisma.booking.findMany({
         where,
         include: DETAIL_INCLUDE,
-        orderBy: [{ startDate: 'asc' }],
+        // Dashboard and overdue widgets rely on the start-date order; `id` keeps pages stable on ties
+        orderBy: query.sort === 'newest' ? [{ createdAt: 'desc' }, { id: 'desc' }] : [{ startDate: 'asc' }],
         skip,
         take: limit,
       }),

@@ -10,7 +10,7 @@ import { AdminStaffService, OPEN_BOOKING_STATUSES } from './admin-staff.service'
 import { AssignStaffDto, ListAssignableBookingsQueryDto } from './dto/admin-staff-rules.dto';
 
 const BOOKING_SELECT = {
-  id: true, status: true, startDate: true, endDate: true, assignedStaffId: true, checkedInAt: true,
+  id: true, status: true, startDate: true, endDate: true, assignedStaffId: true, checkedInAt: true, createdAt: true,
   listing: { select: { id: true, title: true, location: true, providerId: true } },
   traveler: { select: { id: true, name: true } },
   assignedStaff: { select: { id: true, name: true, staffProfile: { select: { employeeCode: true } } } },
@@ -18,7 +18,7 @@ const BOOKING_SELECT = {
 type BookingRow = Prisma.BookingGetPayload<{ select: typeof BOOKING_SELECT }>;
 
 const toItem = (b: BookingRow) => ({
-  id: b.id, status: b.status, startDate: b.startDate, endDate: b.endDate, listing: b.listing, traveler: b.traveler,
+  id: b.id, status: b.status, createdAt: b.createdAt, startDate: b.startDate, endDate: b.endDate, listing: b.listing, traveler: b.traveler,
   assignedStaff: b.assignedStaff
     ? { id: b.assignedStaff.id, name: b.assignedStaff.name, employeeCode: b.assignedStaff.staffProfile?.employeeCode ?? null }
     : null,
@@ -75,7 +75,7 @@ export class AdminStaffBookingsService {
         : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.booking.findMany({ where, select: BOOKING_SELECT, orderBy: { createdAt: 'desc' }, ...skipTake(q) }),
+      this.prisma.booking.findMany({ where, select: BOOKING_SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...skipTake(q) }),
       this.prisma.booking.count({ where }),
     ]);
     return paginate(rows.map(toItem), total, q);

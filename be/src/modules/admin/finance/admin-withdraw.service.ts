@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, WithdrawStatus, WalletTxType, WalletTxStatus } from '@prisma/client';
+import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { EscrowService } from '../../payments/escrow.service';
@@ -8,8 +9,17 @@ import { toNumber } from '../../../common/money.util';
 import { RequestContext } from '../../../common/request-context';
 
 export class ProcessWithdrawDto {
+  @IsIn(['approve', 'reject'])
   action: 'approve' | 'reject';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
   transferRef?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
   adminNote?: string;
 }
 
