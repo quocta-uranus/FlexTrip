@@ -74,6 +74,7 @@ export const adminApi = {
   analytics: {
     overview: (q: Q) => api.get(`/admin/analytics/overview${toQuery(q)}`) as Promise<T.AnalyticsOverview>,
     timeseries: (q: Q) => api.get(`/admin/analytics/timeseries${toQuery(q)}`) as Promise<T.TimeseriesPoint[]>,
+    revenue: (q: Q) => api.get(`/admin/analytics/revenue${toQuery(q)}`) as Promise<T.RevenueReport>,
   },
 
   config: {

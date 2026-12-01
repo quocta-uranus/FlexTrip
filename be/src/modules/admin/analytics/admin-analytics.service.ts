@@ -127,6 +127,99 @@ export class AdminAnalyticsService {
     }));
   }
 
+  private async revenueTotals(from: Date, to: Date) {
+    const createdAt = { gte: from, lte: to };
+    const [paid, refunds] = await Promise.all([
+      this.prisma.payment.aggregate({
+        where: { status: PaymentStatus.PAID, createdAt },
+        _sum: { totalAmount: true, platformFee: true, staffFee: true, providerNet: true, refundedAmount: true },
+        _count: { _all: true },
+      }),
+      // Hoàn một phần vẫn giữ trạng thái PAID nên không lọc theo status
+      this.prisma.payment.aggregate({ where: { createdAt }, _sum: { refundedAmount: true } }),
+    ]);
+    const gmv = toNumber(paid._sum.totalAmount) ?? 0;
+    const platformFee = toNumber(paid._sum.platformFee) ?? 0;
+    const staffFee = toNumber(paid._sum.staffFee) ?? 0;
+    const providerNet = toNumber(paid._sum.providerNet) ?? 0;
+    // Phần đã hoàn của các đơn vẫn PAID nằm trong gmv nhưng không được chia cho ai
+    const returned = toNumber(paid._sum.refundedAmount) ?? 0;
+    return {
+      platformFee,
+      gmv,
+      orders: (paid._count as { _all: number })._all,
+      refunded: toNumber(refunds._sum.refundedAmount) ?? 0,
+      staffFee,
+      providerNet,
+      // Phí chỉ được chia khi đơn hoàn tất
+      returned,
+      unsettled: Math.max(0, gmv - platformFee - staffFee - providerNet - returned),
+    };
+  }
+
+  async revenue(q: TimeseriesQueryDto) {
+    const r = resolveRange(q, 180);
+    const [cur, prev, series, byCategory, topProviders] = await Promise.all([
+      this.revenueTotals(r.from, r.to),
+      this.revenueTotals(r.prevFrom, r.prevTo),
+      this.revenueSeries(q.granularity, r.from, r.to),
+      this.prisma.$queryRaw<{ category: string; gmv: Prisma.Decimal; platformFee: Prisma.Decimal; orders: number }[]>`
+        SELECT l.category, SUM(p."totalAmount") AS gmv, SUM(p."platformFee") AS "platformFee", COUNT(*)::int AS orders
+        FROM "Payment" p JOIN "Booking" b ON b.id = p."bookingId" JOIN "Listing" l ON l.id = b."listingId"
+        WHERE p.status::text = 'PAID' AND p."createdAt" BETWEEN ${r.from} AND ${r.to}
+        GROUP BY l.category ORDER BY gmv DESC`,
+      this.prisma.$queryRaw<{ id: string; name: string; gmv: Prisma.Decimal; platformFee: Prisma.Decimal; orders: number }[]>`
+        SELECT u.id, u.name, SUM(p."totalAmount") AS gmv, SUM(p."platformFee") AS "platformFee", COUNT(*)::int AS orders
+        FROM "Payment" p JOIN "Booking" b ON b.id = p."bookingId" JOIN "Listing" l ON l.id = b."listingId"
+        JOIN "User" u ON u.id = l."providerId"
+        WHERE p.status::text = 'PAID' AND p."createdAt" BETWEEN ${r.from} AND ${r.to}
+        GROUP BY u.id, u.name ORDER BY gmv DESC, u.id LIMIT 5`,
+    ]);
+    const money = <T extends { gmv: Prisma.Decimal; platformFee: Prisma.Decimal }>(x: T) => ({
+      ...x, gmv: x.gmv.toNumber(), platformFee: x.platformFee.toNumber(),
+    });
+    return {
+      from: r.from,
+      to: r.to,
+      totals: cur,
+      changes: {
+        platformFee: pctChange(cur.platformFee, prev.platformFee),
+        gmv: pctChange(cur.gmv, prev.gmv),
+        orders: pctChange(cur.orders, prev.orders),
+        refunded: pctChange(cur.refunded, prev.refunded),
+      },
+      series,
+      byCategory: byCategory.map(money),
+      topProviders: topProviders.map(money),
+    };
+  }
+
+  private async revenueSeries(unit: string, from: Date, to: Date) {
+    if (unit === 'day' && (to.getTime() - from.getTime()) / DAY > 400)
+      throw new BadRequestException({ code: 'RANGE_TOO_LARGE', message: 'Khoảng thời gian quá dài cho chế độ theo ngày.' });
+    const rows = await this.prisma.$queryRaw<{ bucket: Date; gmv: Prisma.Decimal | null; platformFee: Prisma.Decimal | null; orders: number }[]>`
+      WITH buckets AS (
+        SELECT generate_series(
+          date_trunc(${unit}::text, ${from}::timestamp + ${VN_OFFSET}),
+          date_trunc(${unit}::text, ${to}::timestamp + ${VN_OFFSET}),
+          ${`1 ${unit}`}::interval) AS bucket
+      ),
+      paid AS (
+        SELECT date_trunc(${unit}::text, "createdAt" + ${VN_OFFSET}) AS bucket,
+          SUM("totalAmount") AS gmv, SUM("platformFee") AS "platformFee", COUNT(*)::int AS orders
+        FROM "Payment" WHERE status::text = 'PAID' AND "createdAt" BETWEEN ${from} AND ${to}
+        GROUP BY 1
+      )
+      SELECT b.bucket, paid.gmv, paid."platformFee", COALESCE(paid.orders, 0)::int AS orders
+      FROM buckets b LEFT JOIN paid ON paid.bucket = b.bucket ORDER BY b.bucket`;
+    return rows.map((x) => ({
+      bucket: x.bucket.toISOString().slice(0, 10),
+      gmv: toNumber(x.gmv) ?? 0,
+      platformFee: toNumber(x.platformFee) ?? 0,
+      orders: x.orders,
+    }));
+  }
+
   async dashboard() {
     const today = startOfTodayVn();
     const [openDisputes, openFlags, pendingKyc, disputesClosed, flagsResolved, recent] = await Promise.all([

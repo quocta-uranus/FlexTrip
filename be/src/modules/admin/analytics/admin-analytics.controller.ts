@@ -28,6 +28,12 @@ export class AdminAnalyticsController {
     return this.svc.timeseries(q);
   }
 
+  @Get('analytics/revenue')
+  @ApiOperation({ summary: 'ADMIN: Doanh thu nền tảng và phân bổ dòng tiền' })
+  revenue(@Query() q: TimeseriesQueryDto) {
+    return this.svc.revenue(q);
+  }
+
   @Get('dashboard')
   @ApiOperation({ summary: 'ADMIN: Số liệu trang tổng quan admin' })
   dashboard() {
