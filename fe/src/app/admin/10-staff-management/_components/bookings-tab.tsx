@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarDays, Search, Sparkles, UserCheck } from 'lucide-react';
+import { Search, Sparkles, UserCheck } from 'lucide-react';
 import { ConfirmDialog } from '@/components/admin/confirm-dialog';
 import { FilterSelect, type FilterOption } from '@/components/admin/filter-select';
 import { Pagination } from '@/components/admin/pagination';
@@ -13,7 +13,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
   useActiveStaffOptions, useAssignableBookings, useAssignBooking, useAutoAssign,
 } from '@/hooks/admin/use-admin-staff';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import type { ApiError } from '@/lib/api/client';
 import type { AssignableBooking, BookingStatus } from '@/types/admin';
 import { BOOKING_STATUS_LABEL } from '@/types/booking';
@@ -31,8 +31,8 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; dot: string }> =
 function StatusBadge({ status }: { status: string }) {
   const s = STATUS_STYLES[status] ?? { bg: 'bg-slate-100', text: 'text-slate-600', dot: 'bg-slate-400' };
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${s.bg} ${s.text}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} />
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${s.bg} ${s.text}`}>
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.dot}`} />
       {BOOKING_STATUS_LABEL[status as keyof typeof BOOKING_STATUS_LABEL] ?? status}
     </span>
   );
@@ -50,6 +50,10 @@ const STATUS_OPTIONS: FilterOption<BookingStatus | 'ALL'>[] = [
   { value: 'CONFIRMED', label: BOOKING_STATUS_LABEL.CONFIRMED, dotClass: STATUS_STYLES.CONFIRMED.dot },
   { value: 'IN_PROGRESS' as BookingStatus, label: BOOKING_STATUS_LABEL.IN_PROGRESS, dotClass: STATUS_STYLES.IN_PROGRESS.dot },
 ];
+
+// Auto-assign is hidden for now; set to true to bring the button back
+const SHOW_AUTO_ASSIGN: boolean = false;
+const COLUMN_COUNT = SHOW_AUTO_ASSIGN ? 7 : 6;
 
 const CHANGE_REASONS = ['Staff nghỉ đột xuất', 'Sai khu vực', 'Quá tải việc', 'Khác'];
 
@@ -132,21 +136,21 @@ export function BookingsTab() {
 
       {/* Table */}
       <div className="overflow-x-auto rounded-2xl border border-[#e2e8f3] bg-white">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full min-w-[940px] text-sm">
           <thead>
             <tr className="border-b border-[#f1f5fa] bg-[#f8fafc] text-left">
-              {['Đơn thuê', 'Sản phẩm', 'Traveler', 'Ngày thuê', 'Trạng thái', 'Staff phụ trách', ''].map((h) => (
-                <th key={h} className="px-5 py-3 text-[10px] font-bold uppercase tracking-widest text-[#8694ad]">{h}</th>
+              {['Đơn thuê (mới nhất)', 'Sản phẩm', 'Khách thuê', 'Ngày thuê', 'Trạng thái', 'Nhân viên phụ trách', ...(SHOW_AUTO_ASSIGN ? [''] : [])].map((h) => (
+                <th key={h} className="whitespace-nowrap px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-[#8694ad]">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-[#f1f5fa]">
             {isLoading && Array.from({ length: 4 }).map((_, i) => (
-              <tr key={i}><td colSpan={7} className="px-5 py-3"><Skeleton className="h-10 w-full" /></td></tr>
+              <tr key={i}><td colSpan={COLUMN_COUNT} className="px-5 py-3"><Skeleton className="h-10 w-full" /></td></tr>
             ))}
             {!isLoading && bookings.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-16">
+                <td colSpan={COLUMN_COUNT} className="py-16">
                   <EmptyState icon={Search} title="Không có booking" description="Thử thay đổi bộ lọc tìm kiếm." />
                 </td>
               </tr>
@@ -154,45 +158,35 @@ export function BookingsTab() {
             {bookings.map((b) => (
               <tr key={b.id} className="group hover:bg-[#f8fafc]">
                 {/* ID */}
-                <td className="px-5 py-3.5">
-                  <span className="rounded-md bg-[#f1f5fa] px-2 py-0.5 font-mono text-[11px] text-[#5a6b85]">
-                    {bookingCode(b.id)}
-                  </span>
+                <td className="whitespace-nowrap px-4 py-3">
+                  <p className="font-mono text-xs font-semibold text-[#0f1729]">{bookingCode(b.id)}</p>
+                  <p className="mt-0.5 text-[11px] text-[#8694ad]">{formatDateTime(b.createdAt)}</p>
                 </td>
 
                 {/* Listing */}
-                <td className="px-5 py-3.5">
-                  <p className="max-w-[180px] truncate font-medium text-[#0f1729]">{b.listing.title}</p>
-                  <p className="text-xs text-[#8694ad]">{b.listing.location}</p>
+                <td className="px-4 py-3">
+                  <p className="max-w-[220px] truncate font-medium text-[#0f1729]" title={b.listing.title}>{b.listing.title}</p>
+                  <p className="max-w-[220px] truncate text-xs text-[#8694ad]" title={b.listing.location}>{b.listing.location}</p>
                 </td>
 
                 {/* Traveler */}
-                <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2a7bd9]/10 text-[10px] font-bold text-[#2a7bd9]">
-                      {b.traveler.name.split(' ').pop()?.[0] ?? '?'}
-                    </span>
-                    <span className="text-sm font-medium text-[#0f1729]">{b.traveler.name}</span>
-                  </div>
+                <td className="px-4 py-3">
+                  <p className="max-w-[170px] truncate font-medium text-[#0f1729]" title={b.traveler.name}>{b.traveler.name}</p>
                 </td>
 
                 {/* Dates */}
-                <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-1.5 text-xs text-[#5a6b85]">
-                    <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#8694ad]" />
-                    <span>{formatDate(b.startDate)}</span>
-                    <span className="text-[#8694ad]">–</span>
-                    <span>{formatDate(b.endDate)}</span>
-                  </div>
+                <td className="whitespace-nowrap px-4 py-3 text-xs text-[#5a6b85]">
+                  <p>{formatDate(b.startDate)}</p>
+                  <p className="mt-0.5">→ {formatDate(b.endDate)}</p>
                 </td>
 
                 {/* Status */}
-                <td className="px-5 py-3.5">
+                <td className="px-4 py-3">
                   <StatusBadge status={b.status} />
                 </td>
 
                 {/* Staff assignment */}
-                <td className="px-5 py-3.5">
+                <td className="px-4 py-3">
                   <StaffPicker
                     current={b.assignedStaff}
                     staff={staffList}
@@ -202,25 +196,33 @@ export function BookingsTab() {
                 </td>
 
                 {/* Auto-assign */}
-                <td className="px-5 py-3.5">
-                  <button
-                    type="button"
-                    disabled={autoAssign.isPending}
-                    onClick={() => {
-                      autoAssign.mutate(b.id, {
-                        onSuccess: (r) => toast.success(`Đã gán "${r.booking.assignedStaff?.name ?? ''}" theo rule "${r.rule.name}"`),
-                        onError: (err) => {
-                          const apiErr = err as ApiError;
-                          toast.error(apiErr.code === 'NO_MATCHING_RULE' ? apiErr : err);
-                        },
-                      });
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#2a7bd9]/30 bg-[#2a7bd9]/5 px-3 py-1.5 text-xs font-semibold text-[#2a7bd9] transition-colors hover:bg-[#2a7bd9]/10 disabled:opacity-50"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Tự động gán
-                  </button>
-                </td>
+                {SHOW_AUTO_ASSIGN && (
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      disabled={autoAssign.isPending}
+                      onClick={() => {
+                        autoAssign.mutate(b.id, {
+                          onSuccess: (r) => toast.success(`Đã gán "${r.booking.assignedStaff?.name ?? ''}" theo rule "${r.rule.name}"`),
+                          onError: (err) => {
+                            const apiErr = err as ApiError;
+                            toast.error(apiErr.code === 'NO_MATCHING_RULE' ? apiErr : err);
+                          },
+                        });
+                      }}
+                      title={b.assignedStaff ? 'Gán lại theo rule khu vực' : 'Gán theo rule khu vực'}
+                      // Unassigned rows are the work to do, so only they get the solid button
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                        b.assignedStaff
+                          ? 'text-[#5a6b85] hover:bg-[#f1f5fa] hover:text-[#2a7bd9]'
+                          : 'bg-[#2a7bd9] text-white hover:bg-[#2268bd]'
+                      }`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {b.assignedStaff ? 'Gán lại' : 'Tự động gán'}
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
