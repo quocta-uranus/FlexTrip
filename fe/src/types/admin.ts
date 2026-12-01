@@ -337,6 +337,35 @@ export interface TimeseriesPoint {
   bookings: number;
   newUsers: number;
 }
+export interface RevenuePoint {
+  bucket: string;
+  gmv: number;
+  platformFee: number;
+  orders: number;
+}
+export interface RevenueBreakdown {
+  gmv: number;
+  platformFee: number;
+  orders: number;
+}
+export interface RevenueReport {
+  from: string;
+  to: string;
+  totals: {
+    platformFee: number;
+    gmv: number;
+    orders: number;
+    refunded: number;
+    staffFee: number;
+    providerNet: number;
+    returned: number;
+    unsettled: number;
+  };
+  changes: Record<"platformFee" | "gmv" | "orders" | "refunded", number | null>;
+  series: RevenuePoint[];
+  byCategory: (RevenueBreakdown & { category: string })[];
+  topProviders: (RevenueBreakdown & { id: string; name: string })[];
+}
 export interface AdminDashboard {
   openDisputes: number;
   openFlags: number;
