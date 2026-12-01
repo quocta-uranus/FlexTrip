@@ -37,6 +37,16 @@ import type { AdminPayout, PaymentStatus, PayoutStatus, Reconciliation } from '@
 
 const vnToday = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
+const PERIOD_PRESETS = [1, 3, 6];
+const DEFAULT_PERIOD_MONTHS = 6;
+
+// Clamps to the last day of the target month, so 31/05 minus 3 months is 28/02 and not early March
+function monthsBefore(date: string, months: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(y, m - months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 - months, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
 function previousMonth(): { periodStart: string; periodEnd: string } {
   const to = vnToday();
   const d = new Date(`${to}T00:00:00Z`);
@@ -91,7 +101,7 @@ function changeColor(change: number | null | undefined, invert = false): string 
 
 export default function TransactionsPage() {
   const today = vnToday();
-  const [from, setFrom] = useState(`${today.slice(0, 7)}-01`);
+  const [from, setFrom] = useState(() => monthsBefore(today, DEFAULT_PERIOD_MONTHS));
   const [to, setTo] = useState(today);
   const period = { from, to };
 
@@ -219,6 +229,24 @@ export default function TransactionsPage() {
           <p className="mt-1 text-sm" style={{ color: '#5a6b85' }}>Theo dõi tiền khách thanh toán, hoa hồng nền tảng, tiền ký quỹ (escrow) và chi trả cho provider</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl border bg-white p-1" style={{ borderColor: '#e2e8f3' }} role="group" aria-label="Khoảng thời gian">
+            {PERIOD_PRESETS.map((months) => {
+              const active = to === today && from === monthsBefore(today, months);
+              return (
+                <button
+                  key={months}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => { setFrom(monthsBefore(today, months)); setTo(today); }}
+                  className={`rounded-lg px-3 py-1 text-sm font-semibold transition-colors ${
+                    active ? 'bg-[#2a7bd9] text-white' : 'text-[#5a6b85] hover:bg-[#f1f5fa]'
+                  }`}
+                >
+                  {months} tháng
+                </button>
+              );
+            })}
+          </div>
           <input
             type="date"
             value={from}
