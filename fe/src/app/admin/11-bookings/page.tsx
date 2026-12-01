@@ -46,7 +46,7 @@ const FILTER_ORDER = [
 ];
 
 // Same column widths for the header and every row, so nothing shifts from one booking to the next.
-const ROW_GRID = 'grid grid-cols-[minmax(0,2.1fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,1.4fr)_96px_116px] items-center gap-4 px-4';
+const ROW_GRID = 'grid grid-cols-[124px_minmax(0,2.1fr)_minmax(0,1.1fr)_minmax(0,1.5fr)_minmax(0,1.4fr)_96px_116px] items-center gap-4 px-4';
 
 function StatusBadge({ status }: { status: string }) {
   const cfg = STATUS_CFG[status] ?? { label: status, bg: '#f1f5f9', text: '#475569', bar: '#94a3b8' };
@@ -73,8 +73,9 @@ function fmtRange(start: string, end: string) {
 function BookingTableHeader() {
   return (
     <div className={`${ROW_GRID} border-b border-[#e2e8f3] bg-[#f8fafc] py-2.5 text-[11px] font-semibold text-[#8694ad]`}>
+      <span>Ngày đặt ↓</span>
       <span>Sản phẩm</span>
-      <span>Thời gian</span>
+      <span>Ngày thuê</span>
       <span>Traveler</span>
       <span>Staff</span>
       <span>Giá</span>
@@ -94,6 +95,11 @@ function BookingRow({ row, onSelect }: { row: AdminBookingRow; onSelect: () => v
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(); } }}
       className={`${ROW_GRID} cursor-pointer border-b border-[#e2e8f3] py-3 text-xs transition-colors last:border-b-0 hover:bg-[#2a7bd9]/[0.05] focus-visible:bg-[#2a7bd9]/[0.07] focus-visible:outline-none`}
     >
+      <div className="min-w-0">
+        <p className="font-medium text-[#0f1729]">{fmtdt(row.createdAt)}</p>
+        <p className="truncate font-mono text-[11px] text-[#8694ad]">{bookingCode(row.id)}</p>
+      </div>
+
       <div className="flex min-w-0 items-center gap-3">
         <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-[#f1f5fa]">
           {row.listing.imageUrls?.[0]
@@ -463,7 +469,7 @@ export default function AdminBookingsPage() {
 
         {(listQ.data?.items ?? []).length > 0 && (
           <div className="overflow-x-auto rounded-2xl border border-[#e2e8f3] bg-white">
-            <div className="min-w-[940px]">
+            <div className="min-w-[1080px]">
               <BookingTableHeader />
               {(listQ.data?.items ?? []).map((row) => (
                 <BookingRow key={row.id} row={row} onSelect={() => setSelectedId(row.id)} />

@@ -69,6 +69,10 @@ export class ListMyBookingsQueryDto {
   @IsOptional() @IsIn(['true', 'false'])
   overdue?: 'true' | 'false';
 
+  @ApiPropertyOptional({ enum: ['newest'] })
+  @IsOptional() @IsIn(['newest'])
+  sort?: 'newest';
+
   @ApiPropertyOptional({ example: 1, minimum: 1 })
   @IsOptional() @Type(() => Number) @IsNumber() @Min(1)
   page?: number;

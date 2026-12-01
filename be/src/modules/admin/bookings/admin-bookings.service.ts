@@ -89,7 +89,7 @@ export class AdminBookingsService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.booking.findMany({
         where, select: LIST_SELECT,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...skipTake(q),
       }),
       this.prisma.booking.count({ where }),
