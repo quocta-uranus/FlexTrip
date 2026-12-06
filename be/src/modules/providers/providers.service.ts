@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { toAbsoluteUrl } from '../../common/absolute-url.util';
+import { UpdateProviderDto } from './dto/update-provider.dto';
 
 @Injectable()
 export class ProvidersService {
@@ -41,32 +42,59 @@ export class ProvidersService {
       });
     }
 
+    // Counters on ProviderProfile are never maintained, so derive them from the source tables.
+    const [listings, completedByListing, ratingByListing] = await Promise.all([
+      this.prisma.listing.findMany({
+        where: { providerId: userId, status: 'ACTIVE' },
+        select: { id: true, title: true, price: true, imageUrls: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.booking.groupBy({
+        by: ['listingId'],
+        where: { listing: { providerId: userId }, status: 'COMPLETED' },
+        _count: { _all: true },
+      }),
+      this.prisma.review.groupBy({
+        by: ['listingId'],
+        where: { targetId: userId, status: 'PUBLISHED', listingId: { not: null } },
+        _avg: { rating: true },
+      }),
+    ]);
+    const rentalsById = new Map(completedByListing.map((r) => [r.listingId, r._count._all]));
+    const ratingById = new Map(ratingByListing.map((r) => [r.listingId, r._avg.rating ?? 0]));
+    const items = listings
+      .map((l) => ({
+        id: l.id,
+        title: l.title,
+        price: Number(l.price),
+        src: toAbsoluteUrl(l.imageUrls[0]),
+        rentals: rentalsById.get(l.id) ?? 0,
+        rating: Number(ratingById.get(l.id) ?? 0),
+        imageUrls: l.imageUrls,
+      }))
+      .sort((a, b) => b.rentals - a.rentals);
+    const featured = items.slice(0, 2).map(({ imageUrls: _i, ...rest }) => rest);
+    const gallery = items
+      .flatMap((l) => l.imageUrls.slice(0, 1).map((url) => ({ src: toAbsoluteUrl(url), caption: l.title })))
+      .slice(0, 6);
+
     return {
       ...profile,
       email: user.email,
       phone: user.phone,
       avatarUrl: toAbsoluteUrl(user.avatarUrl),
       wallet: user.wallet,
-      // Flatten for convenience
-      itemsCount: profile.itemsCount,
-      rentalsCount: profile.rentalsCount,
+      itemsCount: listings.length,
+      rentalsCount: completedByListing.reduce((sum, r) => sum + r._count._all, 0),
+      featured,
+      gallery,
       ratingAvg: Number(profile.ratingAvg),
       reviewsCount: profile.reviewsCount,
-      responseTimeH: profile.responseTimeH,
       isLive: profile.isLive,
     };
   }
 
-  async updateMyProfile(userId: string, data: {
-    shopName?: string;
-    ownerName?: string;
-    phone?: string;
-    bio?: string;
-    avatarUrl?: string;
-    category?: string;
-    pickupAddress?: string;
-    responseHours?: string;
-  }) {
+  async updateMyProfile(userId: string, data: UpdateProviderDto) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: { roles: true },
@@ -82,7 +110,10 @@ export class ProvidersService {
         shopName: data.shopName,
         ownerName: data.ownerName,
         bio: data.bio,
-        category: data.category as any,
+        category: data.category,
+        highlights: data.highlights,
+        payoutMethod: data.payoutMethod,
+        bankAccount: data.bankAccount,
         pickupAddress: data.pickupAddress,
         responseHours: data.responseHours,
       },

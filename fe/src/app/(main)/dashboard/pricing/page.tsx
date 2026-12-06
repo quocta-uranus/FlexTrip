@@ -11,6 +11,7 @@ import { PriceVolumeChart } from '@/components/pricing/PriceVolumeChart';
 import { DemandCalendar } from '@/components/pricing/DemandCalendar';
 import { AutoAdjustSettings } from '@/components/pricing/AutoAdjustSettings';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SUPPORTED_CITIES, toSupportedCity } from '@/constants/cities';
 
 function NavPill({
   label, active, onClick,
@@ -133,7 +134,7 @@ export default function PricingDashboardPage() {
         {tab === 'Dự báo nhu cầu' && (
           <div className="space-y-4">
             <DemandForecastChart
-              defaultRegion={activeListing?.location?.split(',').pop()?.trim() ?? 'Đà Nẵng'}
+              defaultRegion={SUPPORTED_CITIES.find((c) => c.name === toSupportedCity(activeListing?.location))?.searchTerm ?? 'Đà Nẵng'}
               defaultCategory={activeListing?.category ?? 'VEHICLE'}
             />
             <div className="rounded-2xl border border-[#e2e8f3] bg-white p-5">

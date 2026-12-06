@@ -442,10 +442,11 @@ export interface ProviderProfile {
   rentalsCount: number;
   ratingAvg: number;
   reviewsCount: number;
-  responseTimeH: number;
   isLive: boolean;
   payoutMethod?: string | null;
   bankAccount?: string | null;
+  featured: { id: string; title: string; price: number; src: string | null; rentals: number; rating: number }[];
+  gallery: { src: string | null; caption?: string }[];
   // User fields
   email: string;
   phone?: string | null;

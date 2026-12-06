@@ -10,13 +10,11 @@ import { ArrowLeft, ArrowRight, Check, Loader2, MapPin, Pencil, UserRound } from
 import { providerApplicationApi } from '@/lib/api/client';
 import { providerApplicationSchema, type ProviderApplicationInput } from '@/lib/validators/provider-application.schema';
 import { LISTING_CATEGORIES } from '@/constants/categories';
+import { SUPPORTED_CITIES } from '@/constants/cities';
 import { useAuthStore } from '@/store/auth.store';
 import { useProviderEntry } from '@/hooks/useProviderApplication';
 
-const CITIES = [
-  'TP. Hồ Chí Minh', 'Hà Nội', 'Đà Nẵng', 'Đà Lạt', 'Nha Trang', 'Hội An', 'Huế',
-  'Hải Phòng', 'Cần Thơ', 'Quy Nhơn', 'Phan Thiết', 'Vũng Tàu', 'Khác',
-];
+const CITIES = SUPPORTED_CITIES.map((c) => c.name);
 
 const STEPS = [
   { title: 'Thông tin liên hệ', fields: ['name', 'phone'] as const },

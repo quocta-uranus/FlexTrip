@@ -1,3 +1,5 @@
+import { SUPPORTED_CITIES, matchSupportedCity } from '../../common/supported-cities';
+
 export interface LocationRow {
   location: string;
   count: number;
@@ -74,4 +76,16 @@ export function buildLocationSuggestions(rows: LocationRow[], limit = 30): Locat
     })
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, 'vi'))
     .slice(0, limit);
+}
+
+/** Suggestions for the three supported cities, always listed so users can pick one even before it has listings. */
+export function buildSupportedCitySuggestions(rows: LocationRow[]): LocationSuggestion[] {
+  const totals = new Map<string, number>(SUPPORTED_CITIES.map((c) => [c, 0]));
+  for (const row of rows) {
+    const city = matchSupportedCity(row.location);
+    if (city) totals.set(city, (totals.get(city) ?? 0) + row.count);
+  }
+  return [...totals.entries()]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, 'vi'));
 }

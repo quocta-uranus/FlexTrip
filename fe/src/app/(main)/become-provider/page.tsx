@@ -42,7 +42,7 @@ const STEPS = [
 
 const PREPARE = [
   { icon: IdCard, title: 'Thông tin liên hệ', body: 'Họ tên, số điện thoại và email của tài khoản FlexTrip.' },
-  { icon: MapPin, title: 'Khu vực cho thuê', body: 'Tỉnh/thành phố nơi bạn giao nhận thiết bị.' },
+  { icon: MapPin, title: 'Khu vực cho thuê', body: 'Hà Nội, Đà Nẵng hoặc TP. Hồ Chí Minh, nơi bạn giao nhận thiết bị.' },
   { icon: Tent, title: 'Loại thiết bị', body: 'Nhóm thiết bị bạn dự định cho thuê.' },
   { icon: ImageIcon, title: 'Giới thiệu ngắn', body: 'Mô tả thiết bị bạn có (không bắt buộc).' },
 ];
