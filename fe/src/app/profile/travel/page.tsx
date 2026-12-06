@@ -5,19 +5,13 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
-  Bell,
   Check,
-  ChevronRight,
   Clock,
-  Download,
-  Heart,
   KeyRound,
   Loader2,
   Mail,
   Pencil,
   ShieldCheck,
-  Trash2,
   User,
 } from "lucide-react";
 import { useMe, useUpdateMe, useSessions, useRevokeSession } from "@/hooks/useSession";
@@ -36,8 +30,6 @@ import {
   Field,
   Input,
   Select,
-  ToggleRow,
-  VerifyItem,
   SecurityItem,
   StickyCta,
 } from "@/components/profile/ui";
@@ -51,12 +43,6 @@ import { cn } from "@/lib/utils";
 import { bookingCode } from '@/lib/booking-code';
 import { rentalDays } from '@/lib/rental-days';
 
-const LANG_CODE_TO_LABEL: Record<string, string> = {
-  vi: 'Tiếng Việt', en: 'English', zh: '中文', ja: '日本語', ko: '한국어', fr: 'Français',
-};
-const LANG_LABEL_TO_CODE: Record<string, string> = {
-  'Tiếng Việt': 'vi', 'English': 'en', '中文': 'zh', '日本語': 'ja', '한국어': 'ko', 'Français': 'fr',
-};
 const GENDER_UP: Record<string, string> = { male: 'MALE', female: 'FEMALE', other: 'OTHER' };
 const GENDER_DOWN: Record<string, string> = { MALE: 'male', FEMALE: 'female', OTHER: 'other' };
 
@@ -72,10 +58,6 @@ function meToForm(me: UserProfile): TravelProfile {
     bio: me.bio ?? '',
     avatar: me.avatarUrl ?? '',
     emergencyContact: me.emergencyContact ?? '',
-    languages: (me.languages ?? ['vi']).map((c) => LANG_CODE_TO_LABEL[c] ?? c),
-    emailNotifications: true,
-    smsNotifications: false,
-    marketingEmails: true,
   };
 }
 
@@ -94,10 +76,6 @@ interface TravelProfile {
   bio: string;
   avatar: string;
   emergencyContact: string;
-  languages: string[];
-  emailNotifications: boolean;
-  smsNotifications: boolean;
-  marketingEmails: boolean;
 }
 
 const initialProfile: TravelProfile = {
@@ -111,23 +89,15 @@ const initialProfile: TravelProfile = {
   bio: "",
   avatar: "",
   emergencyContact: "",
-  languages: [],
-  emailNotifications: true,
-  smsNotifications: false,
-  marketingEmails: true,
 };
 
-const ALL_LANGUAGES = ["Tiếng Việt", "English", "中文", "日本語", "한국어", "Français"];
 const STORAGE_KEY = "flextrip.profile.travel";
 
 const NAV_ITEMS: NavItem[] = [
   { id: "thong-tin", label: "Thông tin cá nhân" },
   { id: "so-thich", label: "Sở thích du lịch" },
   { id: "hanh-trinh", label: "Hành trình gần đây" },
-  { id: "thong-bao", label: "Thông báo" },
   { id: "bao-mat", label: "Bảo mật" },
-  { id: "xac-minh", label: "Xác minh danh tính" },
-  { id: "nguy-hiem", label: "Vùng nguy hiểm", danger: true },
 ];
 
 const COMPLETION_FIELDS: Array<{ key: keyof TravelProfile; label: string }> = [
@@ -183,13 +153,6 @@ export default function TravelProfilePage() {
   function update<K extends keyof TravelProfile>(k: K, v: TravelProfile[K]) {
     setP((s) => ({ ...s, [k]: v }));
   }
-  function toggleLanguage(l: string) {
-    setP((s) =>
-      s.languages.includes(l)
-        ? { ...s, languages: s.languages.filter((x) => x !== l) }
-        : { ...s, languages: [...s.languages, l] }
-    );
-  }
   function startEditingAt(sectionId: string) {
     setEditing(true);
     document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -208,7 +171,6 @@ export default function TravelProfilePage() {
         address: p.address || undefined,
         bio: p.bio || undefined,
         emergencyContact: p.emergencyContact || undefined,
-        languages: p.languages.map((l) => LANG_LABEL_TO_CODE[l] ?? l),
       });
 
       save();
@@ -359,8 +321,8 @@ export default function TravelProfilePage() {
                 <Field label="Họ và tên" required>
                   <Input value={p.fullName} onChange={(v) => update("fullName", v)} disabled={!editing} placeholder="Nguyễn Văn A" />
                 </Field>
-                <Field label="Email" required>
-                  <Input type="email" value={p.email} onChange={(v) => update("email", v)} disabled={!editing} icon={<Mail className="h-4 w-4" />} />
+                <Field label="Email đăng nhập (không đổi được tại đây)">
+                  <Input type="email" value={p.email} onChange={() => {}} disabled icon={<Mail className="h-4 w-4" />} />
                 </Field>
                 <Field label="Số điện thoại" required>
                   <Input value={p.phone} onChange={(v) => update("phone", v)} disabled={!editing} placeholder="0912 345 678" />
@@ -379,32 +341,6 @@ export default function TravelProfilePage() {
                 </Field>
                 <Field label="Liên hệ khẩn cấp">
                   <Input value={p.emergencyContact} onChange={(v) => update("emergencyContact", v)} disabled={!editing} placeholder="0912 345 678" />
-                </Field>
-                <Field label="Ngôn ngữ" full>
-                  <div className="flex flex-wrap gap-2">
-                    {ALL_LANGUAGES.map((lang) => {
-                      const active = p.languages.includes(lang);
-                      return (
-                        <button
-                          key={lang}
-                          type="button"
-                          onClick={() => editing && toggleLanguage(lang)}
-                          disabled={!editing}
-                          aria-pressed={active}
-                          className={cn(
-                            "rounded-full border px-4 py-2 text-sm font-semibold transition-colors",
-                            editing ? "cursor-pointer" : "cursor-default",
-                            active
-                              ? "border-ink bg-ink text-white"
-                              : "border-slate-200 bg-white text-slate-600",
-                            editing && !active && "hover:border-brand/50",
-                          )}
-                        >
-                          {lang}
-                        </button>
-                      );
-                    })}
-                  </div>
                 </Field>
                 <Field label="Giới thiệu bản thân" full>
                   <textarea
@@ -448,12 +384,6 @@ export default function TravelProfilePage() {
                   </Link>
                 </p>
               )}
-            </SectionCard>
-
-            <SectionCard id="thong-bao" icon={Bell} title="Thông báo" desc="Cách chúng tôi liên lạc với bạn">
-              <ToggleRow label="Email thông báo" desc="Đặt thuê, nhắc lịch, cập nhật quan trọng" value={p.emailNotifications} onChange={(v) => update("emailNotifications", v)} disabled={!editing} />
-              <ToggleRow label="SMS thông báo" desc="OTP và cảnh báo bảo mật" value={p.smsNotifications} onChange={(v) => update("smsNotifications", v)} disabled={!editing} />
-              <ToggleRow label="Email khuyến mãi" desc="Ưu đãi và gợi ý chuyến đi" value={p.marketingEmails} onChange={(v) => update("marketingEmails", v)} disabled={!editing} />
             </SectionCard>
 
             <SectionCard id="bao-mat" icon={KeyRound} title="Bảo mật" desc="Mật khẩu, xác thực và thiết bị đăng nhập">
@@ -536,54 +466,6 @@ export default function TravelProfilePage() {
             </section>
 
             {travelerReputation && <ReputationProgressCard badge={travelerReputation} />}
-
-            <SectionCard id="xac-minh" icon={ShieldCheck} title="Xác minh danh tính" desc="Tăng độ tin cậy">
-              <VerifyItem label="Email" done />
-              <VerifyItem label="Số điện thoại" done={Boolean(p.phone)} />
-              <VerifyItem label="CMND / CCCD" done={Boolean(me?.isKycVerified)} />
-              <VerifyItem label="Xác minh khuôn mặt" done={me?.kycStatus === "VERIFIED"} />
-            </SectionCard>
-
-            <section className="rounded-3xl border border-sky-100 bg-white p-3 shadow-soft">
-              {[
-                { href: "/profile", label: "Đổi hồ sơ khác" },
-                { href: "/profile/preferences", label: "Tùy chọn du lịch" },
-                { href: "/wishlist", label: "Thiết bị yêu thích", icon: Heart },
-              ].map(({ href, label }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold text-ink transition-colors hover:bg-slate-50"
-                >
-                  {label}
-                  <ChevronRight className="h-4 w-4 text-slate-400" />
-                </Link>
-              ))}
-            </section>
-
-            <SectionCard id="nguy-hiem" icon={AlertTriangle} title="Vùng nguy hiểm" desc="Hành động không thể hoàn tác" tone="danger">
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  disabled={!editing}
-                  onClick={() => alert("Đã gửi yêu cầu xuất dữ liệu đến email của bạn.")}
-                  className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 transition-colors hover:border-brand/50 disabled:opacity-60"
-                >
-                  <span>Tải dữ liệu cá nhân</span>
-                  <Download className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!editing}
-                  onClick={() => confirm("Bạn có chắc chắn muốn xóa tài khoản?") && alert("Đã gửi yêu cầu.")}
-                  className="flex w-full items-center justify-between rounded-2xl border border-red-200 bg-white px-4 py-3 text-left text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:opacity-60"
-                >
-                  <span>Xóa tài khoản</span>
-                  <Trash2 className="h-4 w-4" />
-                </button>
-                {!editing && <p className="pt-1 text-xs text-slate-500">Bấm &ldquo;Chỉnh sửa&rdquo; để dùng các thao tác này.</p>}
-              </div>
-            </SectionCard>
           </aside>
         </div>
       </div>
@@ -605,7 +487,6 @@ export default function TravelProfilePage() {
         onCancel={cancel}
         saving={isSaving}
         primary={{ label: "📅 Đặt chuyến mới", onClick: () => router.push('/search') }}
-        secondary={{ label: "💬 Chat CSKH", onClick: () => alert('Chat coming soon!') }}
       />
       {showConfetti && <ConfettiBurst pieces={confetti} />}
       <Toast position="top-right" show={showSaved} message="Đã lưu hồ sơ thành công!" onClose={() => setShowSaved(false)} />
@@ -628,7 +509,6 @@ function computeCompletion(p: TravelProfile): number {
     Boolean(p.bio.trim()),
     Boolean(p.avatar),
     Boolean(p.emergencyContact.trim()),
-    p.languages.length > 0,
   ];
   return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 }

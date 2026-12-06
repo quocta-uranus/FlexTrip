@@ -20,6 +20,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { IsSupportedLocation } from '../../common/is-supported-location.decorator';
 
 export enum ListingCategoryDto {
   CAMERA_GEAR = 'CAMERA_GEAR',
@@ -190,7 +191,7 @@ export class CreateListingDto {
   @IsOptional()
   @IsString()
   currency?: string;
-  @ApiProperty() @IsString() @MinLength(3) location: string;
+  @ApiProperty() @IsString() @MinLength(3) @IsSupportedLocation() location: string;
   @ApiPropertyOptional()
   @IsOptional()
   @Type(() => Number)

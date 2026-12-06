@@ -2,6 +2,7 @@ import { Controller, Get, Patch, Req, UseGuards, Body } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/guards/access-token.guard';
 import { ProvidersService } from './providers.service';
+import { UpdateProviderDto } from './dto/update-provider.dto';
 
 @ApiTags('providers')
 @ApiBearerAuth()
@@ -18,7 +19,7 @@ export class ProvidersController {
 
   @Patch('me')
   @ApiOperation({ summary: 'SHOP-02: Cập nhật hồ sơ Provider hiện tại' })
-  updateMe(@Req() req: AuthenticatedRequest, @Body() body: any) {
+  updateMe(@Req() req: AuthenticatedRequest, @Body() body: UpdateProviderDto) {
     return this.svc.updateMyProfile(req.authUserId, body);
   }
 }

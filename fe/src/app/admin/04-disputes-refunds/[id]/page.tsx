@@ -60,6 +60,10 @@ function photoUrls(raw: unknown): string[] {
     .filter((u): u is string => typeof u === 'string');
 }
 
+// Hidden for now, kept so they can be re-enabled.
+const SHOW_AI_ASSIST = false as boolean;
+const SHOW_STATUS_ACTIONS = false as boolean;
+
 export default function DisputeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { data, isLoading, error } = useDisputeDetail(id);
@@ -245,7 +249,7 @@ export default function DisputeDetailPage() {
                   <div className="text-sm font-semibold text-slate-900">{DISPUTE_ACTION_LABELS[h.action] ?? h.action}</div>
                   {h.after != null && typeof h.after === 'object' ? (
                     <div className="mt-1 space-y-0.5 text-xs text-slate-500">
-                      {Object.entries(h.after as Record<string, unknown>).map(([k, v]) => (
+                      {Object.entries(h.after as Record<string, unknown>).filter(([k]) => k !== 'mediationId' && k !== 'bookingId').map(([k, v]) => (
                         <div key={k}>{`${DISPUTE_FIELD_LABELS[k] ?? k}: ${describeDisputeValue(k, v)}`}</div>
                       ))}
                     </div>
@@ -259,6 +263,7 @@ export default function DisputeDetailPage() {
         {/* Right column */}
         <div className="space-y-6">
           {/* AI Dispute Assist */}
+          {SHOW_AI_ASSIST && (
           <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-5">
             <div className="mb-3 flex items-center gap-2">
               <span className="text-base">🤖</span>
@@ -309,6 +314,7 @@ export default function DisputeDetailPage() {
               <p className="text-xs text-slate-400">Không thể tải phân tích AI.</p>
             )}
           </div>
+          )}
 
           {closed ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-6">
@@ -325,6 +331,7 @@ export default function DisputeDetailPage() {
             </div>
           ) : (
             <>
+              {SHOW_STATUS_ACTIONS && (
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-500">Xử lý</h2>
                 <div className="flex flex-col gap-2">
@@ -373,6 +380,7 @@ export default function DisputeDetailPage() {
                   </select>
                 </div>
               </div>
+              )}
 
               <div className="rounded-2xl border border-slate-200 bg-white p-6">
                 <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-500">Kết luận</h2>

@@ -369,7 +369,7 @@ export function SiteHeader({ isRoot = false }: SiteHeaderProps) {
         {/* Right Section */}
         <div className={`flex items-center gap-1.5 sm:gap-2.5 shrink-0 ${overlay ? 'md:flex-1 md:basis-0 justify-end' : ''}`}>
           {/* Guest language toggle */}
-          {!isAuthenticated && (
+          {/* {!isAuthenticated && (
             <button
               type="button"
               onClick={() => setLang((prev) => (prev === 'vi' ? 'en' : 'vi'))}
@@ -379,7 +379,7 @@ export function SiteHeader({ isRoot = false }: SiteHeaderProps) {
               <Globe className={`h-3.5 w-3.5 ${onDark ? 'text-white/80' : 'text-slate-500'}`} />
               <span className="uppercase">{lang}</span>
             </button>
-          )}
+          )} */}
 
           {/* Logged in action icons */}
           {isAuthenticated && user && (

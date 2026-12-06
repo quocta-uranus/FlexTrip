@@ -71,6 +71,9 @@ export function CashflowForecastCard() {
                 </div>
               )}
             </div>
+            <p className="-mt-2 mb-4 text-xs text-slate-500">
+              Khoảng dao động: {data.rangeLow.toLocaleString('vi-VN')} – {data.rangeHigh.toLocaleString('vi-VN')} ₫
+            </p>
 
             {/* Sub-metrics */}
             <div className="mb-4 grid grid-cols-3 gap-3">

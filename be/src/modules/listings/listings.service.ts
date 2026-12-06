@@ -18,7 +18,8 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { uploadImage, deleteFromSupabase } from '../../common/upload.util';
-import { buildLocationSuggestions } from './location-suggestions';
+import { buildSupportedCitySuggestions } from './location-suggestions';
+import { locationSearchTerm } from '../../common/supported-cities';
 import {
   CreateListingDto,
   UpdateListingDto,
@@ -117,7 +118,7 @@ export class ListingsService {
           }
         : {}),
       ...(params?.location
-        ? { location: { contains: params.location, mode: 'insensitive' } }
+        ? { location: { contains: locationSearchTerm(params.location), mode: 'insensitive' } }
         : {}),
       ...(params.minPrice !== undefined || params.maxPrice !== undefined
         ? {
@@ -247,7 +248,7 @@ export class ListingsService {
       where: this.publicListingWhere(),
       _count: { _all: true },
     });
-    const items = buildLocationSuggestions(rows.map((r) => ({ location: r.location, count: r._count._all })));
+    const items = buildSupportedCitySuggestions(rows.map((r) => ({ location: r.location, count: r._count._all })));
     return { items };
   }
 

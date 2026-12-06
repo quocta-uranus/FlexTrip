@@ -54,7 +54,7 @@ describe('buildLocationSuggestions', () => {
 });
 
 describe('ListingsService.findLocations', () => {
-  it('groups every public listing without paging and returns only normalized place names', async () => {
+  it('groups every public listing without paging and returns only the three supported cities', async () => {
     const groupBy = jest.fn<(args: unknown) => Promise<unknown[]>>().mockResolvedValue([
       { location: 'Quận 1, TP. Hồ Chí Minh', _count: { _all: 3 } },
       { location: 'Sa Pa', _count: { _all: 1 } },
@@ -67,6 +67,10 @@ describe('ListingsService.findLocations', () => {
     expect(args.by).toEqual(['location']);
     expect(args.where).toEqual({ status: 'ACTIVE' });
     expect(args.take).toBeUndefined();
-    expect(result.items).toEqual([{ value: 'Hồ Chí Minh', count: 3 }, { value: 'Sa Pa', count: 1 }]);
+    expect(result.items).toEqual([
+      { value: 'TP. Hồ Chí Minh', count: 3 },
+      { value: 'Đà Nẵng', count: 0 },
+      { value: 'Hà Nội', count: 0 },
+    ]);
   });
 });

@@ -10,7 +10,6 @@ import { BookingStatusBadge } from '@/components/booking-status-badge';
 import type { BookingStatus } from '@/types/booking';
 import { CATEGORY_LABELS } from '@/types/listing';
 import { TrendingUp, Package, Clock, CheckCircle, DollarSign, ArrowRight, Plus, BarChart2, ShoppingBag, Store } from 'lucide-react';
-import { CashflowForecastCard } from '@/components/payment/CashflowForecastCard';
 import { bookingCode } from '@/lib/booking-code';
 
 function StatCard({
@@ -237,9 +236,6 @@ export default function DashboardPage() {
             )}
           </SectionCard>
 
-          {/* AI Cashflow Forecast */}
-          <CashflowForecastCard />
-
           {/* My listings */}
           <SectionCard title="Sản phẩm của bạn" link="/dashboard/listings" linkLabel="Quản lý">
             {loadListings ? (
@@ -319,7 +315,6 @@ export default function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <QuickLink href="/dashboard/bookings"    icon={BarChart2}      label="Quản lý đơn thuê"  sub="Duyệt, bắt đầu, hoàn thành" color="#2a7bd9" />
           <QuickLink href="/dashboard/listings/new" icon={Plus}           label="Thêm sản phẩm"     sub="Đăng sản phẩm cho thuê"     color="#10b981" />
-          <QuickLink href="/dashboard/pricing"      icon={TrendingUp}     label="AI Định giá"       sub="Gợi ý giá & dự báo nhu cầu"  color="#7c3aed" />
           <QuickLink href="/profile/shop"           icon={Store}          label="Cập nhật Shop"     sub="Thông tin cửa hàng, địa chỉ" color="#f59e0b" />
         </div>
 

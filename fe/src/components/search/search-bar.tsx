@@ -6,7 +6,7 @@ import { aiSearchApi, type AiSearchResult } from '@/lib/api/ai-search';
 import { cn } from '@/lib/utils';
 
 const EXAMPLES = [
-  'Lều cho 4 người đi Đà Lạt cuối tuần này, dưới 300k',
+  'Lều cho 4 người đi Đà Nẵng cuối tuần này, dưới 300k',
   'Flycam rẻ nhất ở Đà Nẵng',
   'Xe đẩy em bé khoảng 150 nghìn',
 ];
@@ -100,7 +100,7 @@ export function SearchBar({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && runAi(query)}
-                placeholder="Mô tả chuyến đi của bạn, ví dụ: lều cho 4 người đi Đà Lạt cuối tuần này, dưới 300k"
+                placeholder="Mô tả chuyến đi của bạn, ví dụ: lều cho 4 người đi Đà Nẵng cuối tuần này, dưới 300k"
                 className="h-12 w-full rounded-full bg-transparent pl-14 pr-4 text-[15px] font-medium text-ink outline-none placeholder:text-slate-400"
               />
             </div>

@@ -43,7 +43,11 @@ export interface CashflowForecast {
   avgRevenuePerBooking: number;
   trend: 'up' | 'stable' | 'down';
   reasoning: string;
+  rangeLow: number;
+  rangeHigh: number;
 }
+
+const PLATFORM_COMMISSION_RATE = 0.1;
 
 // ─── Service ────────────────────────────────────────────────────────────────
 
@@ -315,93 +319,107 @@ provider_wins = provider giữ toàn bộ do traveler vi phạm nghiêm trọng`
   // ─── 9.4 Provider cashflow forecast ─────────────────────────────────────
 
   async cashflowForecast(providerId: string, days: 30 | 60 | 90): Promise<CashflowForecast> {
-    const cutoff = new Date(Date.now() - 90 * 86_400_000);
-    const futureCutoff = new Date(Date.now() + days * 86_400_000);
+    const DAY = 86_400_000;
+    const now = Date.now();
+    const futureCutoff = new Date(now + days * DAY);
+    // Commission is deducted so every figure is what the provider actually receives.
+    const net = (price: unknown) => Number(price) * (1 - PLATFORM_COMMISSION_RATE);
 
     const [confirmedBookings, historicalBookings, listings] = await Promise.all([
-      // Confirmed/in-progress bookings trong tương lai
       this.prisma.booking.findMany({
         where: {
           listing: { providerId },
           status: { in: ['CONFIRMED', 'IN_PROGRESS'] },
           startDate: { lte: futureCutoff },
         },
-        select: { totalPrice: true, startDate: true, endDate: true },
+        select: { totalPrice: true },
       }),
-      // Lịch sử 90 ngày
       this.prisma.booking.findMany({
         where: {
           listing: { providerId },
           status: 'COMPLETED',
-          createdAt: { gte: cutoff },
+          createdAt: { gte: new Date(now - 90 * DAY) },
         },
-        select: { totalPrice: true, depositAmount: true, createdAt: true },
+        select: { totalPrice: true, createdAt: true },
       }),
       this.prisma.listing.count({ where: { providerId, status: 'ACTIVE' } }),
     ]);
 
-    const confirmedRevenue = confirmedBookings.reduce(
-      (s, b) => s + (Number(b.totalPrice) - Number(b.totalPrice) * 0.10), // sau commission
-      0,
-    );
+    const confirmedRevenue = confirmedBookings.reduce((sum, b) => sum + net(b.totalPrice), 0);
 
-    const avgMonthlyRevenue =
-      historicalBookings.length > 0
-        ? historicalBookings.reduce((s, b) => s + Number(b.totalPrice), 0) / 3
-        : 0;
+    // monthly[0] = last 30 days, [1] = 30-60 days ago, [2] = 60-90 days ago
+    const monthly = [0, 0, 0];
+    for (const b of historicalBookings) {
+      const idx = Math.min(2, Math.floor((now - b.createdAt.getTime()) / (30 * DAY)));
+      monthly[idx] += net(b.totalPrice);
+    }
 
-    const projectedRevenue = Math.round(
-      confirmedRevenue + avgMonthlyRevenue * (days / 30) * 0.6, // 60% conversion estimate
-    );
+    // Recent months weigh more because demand drifts; 3:2:1 is the simplest weighting that reflects that.
+    const weightedMonthly = (monthly[0] * 3 + monthly[1] * 2 + monthly[2]) / 6;
+    const scale = days / 30;
 
-    const context = {
+    // Run-rate already includes bookings that are confirmed today, so take the larger of the two instead of adding them.
+    const projectedRevenue = Math.round(Math.max(weightedMonthly * scale, confirmedRevenue));
+    const rangeLow = Math.round(Math.max(Math.min(...monthly) * scale, confirmedRevenue));
+    const rangeHigh = Math.round(Math.max(Math.max(...monthly) * scale, projectedRevenue));
+
+    const priorAvg = (monthly[1] + monthly[2]) / 2;
+    let trend: CashflowForecast['trend'] = 'stable';
+    if (priorAvg > 0) {
+      const ratio = monthly[0] / priorAvg;
+      if (ratio > 1.1) trend = 'up';
+      else if (ratio < 0.9) trend = 'down';
+    } else if (monthly[0] > 0) {
+      trend = 'up';
+    }
+
+    const avgRevenuePerBooking = historicalBookings.length > 0
+      ? Math.round(monthly.reduce((a, b) => a + b, 0) / historicalBookings.length)
+      : 0;
+    const projectedBookings = avgRevenuePerBooking > 0 ? Math.round(projectedRevenue / avgRevenuePerBooking) : 0;
+
+    const facts = {
       days,
       activeListings: listings,
       confirmedBookingCount: confirmedBookings.length,
       confirmedRevenue: Math.round(confirmedRevenue),
-      historicalMonthlyAvg: Math.round(avgMonthlyRevenue),
-      historical90DayBookings: historicalBookings.length,
+      netRevenueLast30d: Math.round(monthly[0]),
+      netRevenue30to60d: Math.round(monthly[1]),
+      netRevenue60to90d: Math.round(monthly[2]),
+      completedBookings90d: historicalBookings.length,
+      projectedRevenue,
+      rangeLow,
+      rangeHigh,
+      trend,
     };
 
-    const prompt = `Bạn là AI dự báo doanh thu cho provider FlexTrip (nền tảng cho thuê thiết bị du lịch VN).
+    const result: CashflowForecast = {
+      forecastDays: days,
+      projectedRevenue,
+      confirmedRevenue: Math.round(confirmedRevenue),
+      projectedBookings,
+      avgRevenuePerBooking,
+      trend,
+      rangeLow,
+      rangeHigh,
+      reasoning: `Dự báo dựa trên doanh thu thực nhận (sau hoa hồng) 90 ngày qua, ưu tiên tháng gần nhất; ${listings} thiết bị đang hoạt động.`,
+    };
 
-Dữ liệu:
-${JSON.stringify(context, null, 2)}
-
-Hãy phân tích và dự báo doanh thu ${days} ngày tới.
-Lưu ý: providerNet = 90% của totalPrice (sau khi trừ 10% platform commission).
-
-Trả về JSON hợp lệ (không có markdown):
-{
-  "projectedRevenue": <số tiền VNĐ>,
-  "confirmedRevenue": ${Math.round(confirmedRevenue)},
-  "projectedBookings": <số đơn dự kiến>,
-  "avgRevenuePerBooking": <số tiền trung bình>,
-  "trend": "up" | "stable" | "down",
-  "reasoning": "<2 câu phân tích bằng tiếng Việt>"
-}`;
-
+    // The numbers are fixed by the formula above; the model only explains them, so it cannot invent figures.
     try {
-      const result = await this.gemini.generateContent(prompt);
-      const text = result.response.text().trim();
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error('No JSON in response');
-      const parsed = JSON.parse(jsonMatch[0]);
-      return { ...parsed, forecastDays: days } as CashflowForecast;
+      const prompt = `Bạn là trợ lý tài chính của FlexTrip (nền tảng cho thuê thiết bị du lịch VN).
+Dưới đây là kết quả dự báo doanh thu đã được hệ thống tính sẵn. KHÔNG tính lại, KHÔNG đổi số.
+
+${JSON.stringify(facts, null, 2)}
+
+Viết đúng 2 câu tiếng Việt cho provider: (1) dự báo dựa trên những dữ liệu nào, (2) xu hướng ra sao và khoảng dao động rangeLow-rangeHigh. Chỉ dùng số trong dữ liệu. Trả về văn bản thuần, không markdown.`;
+      const res = await this.gemini.generateContent(prompt);
+      const text = res.response.text().trim();
+      if (text) result.reasoning = text;
     } catch (err) {
-      this.logger.warn(`Cashflow forecast AI failed, using stat fallback: ${String(err)}`);
-      return {
-        forecastDays: days,
-        projectedRevenue,
-        confirmedRevenue: Math.round(confirmedRevenue),
-        projectedBookings: confirmedBookings.length + Math.round(historicalBookings.length * days / 90 * 0.5),
-        avgRevenuePerBooking: historicalBookings.length > 0
-          ? Math.round(historicalBookings.reduce((s, b) => s + Number(b.totalPrice), 0) / historicalBookings.length)
-          : 0,
-        trend: avgMonthlyRevenue > 0 ? 'stable' : 'down',
-        reasoning: 'Dự báo dựa trên số liệu thống kê 90 ngày gần nhất.',
-      };
+      this.logger.warn(`Cashflow forecast explanation failed, using template: ${String(err)}`);
     }
+    return result;
   }
 
   // ─── Fallbacks ──────────────────────────────────────────────────────────

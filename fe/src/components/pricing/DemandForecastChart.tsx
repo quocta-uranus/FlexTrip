@@ -8,6 +8,7 @@ import {
 import { useDemandForecast } from '@/hooks/pricing/use-demand-forecast';
 import { LISTING_CATEGORIES } from '@/constants/categories';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SUPPORTED_CITIES } from '@/constants/cities';
 
 const DAYS_OPTIONS = [30, 60, 90] as const;
 
@@ -36,7 +37,7 @@ function CustomTooltip({ active, payload, label }: {
   );
 }
 
-const REGIONS = ['Đà Nẵng', 'Hà Nội', 'Hồ Chí Minh', 'Đà Lạt', 'Nha Trang', 'Huế', 'Phú Quốc'];
+const REGIONS = SUPPORTED_CITIES.map((c) => c.searchTerm);
 
 type Props = {
   defaultRegion?: string;

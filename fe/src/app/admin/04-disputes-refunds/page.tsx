@@ -92,7 +92,7 @@ export default function DisputesRefundsPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo ID, traveler, provider..."
+            placeholder="Tìm theo sản phẩm, traveler, provider, ID..."
             className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500/30"
           />
         </div>
@@ -170,8 +170,7 @@ export default function DisputesRefundsPage() {
               <tr key={d.id} className="bg-white transition-colors hover:bg-[#f8fafc]">
                 <td className="px-6 py-4">
                   <div className="flex flex-col gap-1">
-                    <span className="font-semibold" style={{ color: "#0f1729" }}>{d.id}</span>
-                    <span className="text-xs" style={{ color: "#5a6b85" }}>Đơn thuê: {d.bookingId}</span>
+                    <span className="max-w-[260px] font-semibold" style={{ color: "#0f1729" }} title={d.listingTitle}>{d.listingTitle}</span>
                     <span className="text-[10px]" style={{ color: "#8694ad" }}>📅 {formatDate(d.createdAt)}</span>
                   </div>
                 </td>

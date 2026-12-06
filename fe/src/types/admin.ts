@@ -194,6 +194,7 @@ export interface AdminReview {
 export interface AdminDispute {
   id: string;
   bookingId: string;
+  listingTitle: string;
   type: DisputeType;
   status: DisputeStatus;
   priority: DisputePriority;
