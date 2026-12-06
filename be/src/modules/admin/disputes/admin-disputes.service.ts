@@ -25,7 +25,7 @@ const PARTIES = {
     select: {
       id: true, totalPrice: true,
       traveler: { select: { id: true, name: true } },
-      listing: { select: { provider: { select: { id: true, name: true, providerProfile: { select: { shopName: true } } } } } },
+      listing: { select: { title: true, provider: { select: { id: true, name: true, providerProfile: { select: { shopName: true } } } } } },
     },
   },
 } satisfies Prisma.DisputeInclude;
@@ -35,7 +35,7 @@ type DisputeWithParties = Prisma.DisputeGetPayload<{ include: typeof PARTIES }>;
 function toItem(d: DisputeWithParties) {
   const p = d.booking.listing.provider;
   return {
-    id: d.id, bookingId: d.bookingId, type: d.type, status: d.status, priority: d.priority,
+    id: d.id, bookingId: d.bookingId, listingTitle: d.booking.listing.title, type: d.type, status: d.status, priority: d.priority,
     traveler: d.booking.traveler,
     provider: { id: p.id, name: p.name, shopName: p.providerProfile?.shopName ?? null },
     amount: toNumber(d.booking.totalPrice), requestedAmount: toNumber(d.requestedAmount),
@@ -64,6 +64,7 @@ export class AdminDisputesService {
         ? { OR: [
             { id: search },
             { bookingId: search },
+            { booking: { listing: { title: contains(search) } } },
             { booking: { traveler: { name: contains(search) } } },
             { booking: { listing: { provider: { name: contains(search) } } } },
           ] }

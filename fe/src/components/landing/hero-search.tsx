@@ -6,6 +6,7 @@ import { Search, MapPin, Calendar, Tag } from 'lucide-react';
 import { useSearchStore } from '@/store/search.store';
 import type { ListingCategory } from '@/types/listing';
 import { LISTING_CATEGORIES } from '@/constants/categories';
+import { SUPPORTED_CITIES } from '@/constants/cities';
 
 const CATEGORIES: Array<{ value: '' | ListingCategory; label: string }> = [
   { value: '', label: 'Tất cả' },
@@ -69,13 +70,16 @@ export function HeroSearch() {
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[#2A7BD9] mb-0.5">
               Địa điểm
             </span>
-            <input
-              type="text"
-              placeholder="Đà Lạt, Hội An…"
+            <select
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              className="text-sm outline-none placeholder:text-[#5B7A93]/70 text-[#0E2233] bg-transparent w-28"
-            />
+              className="text-sm outline-none text-[#0E2233] bg-transparent w-36"
+            >
+              <option value="">Tất cả thành phố</option>
+              {SUPPORTED_CITIES.map((c) => (
+                <option key={c.name} value={c.searchTerm}>{c.name}</option>
+              ))}
+            </select>
           </div>
         </div>
 

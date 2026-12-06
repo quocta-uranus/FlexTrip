@@ -71,8 +71,6 @@ export const DISPUTE_FIELD_LABELS: Record<string, string> = {
   refundAmount: 'Tiền hoàn cho traveler',
   penaltyAmount: 'Tiền phạt trả cho provider',
   bookingStatus: 'Trạng thái booking',
-  mediationId: 'Mã biên bản',
-  bookingId: 'Mã booking',
   evidenceUrls: 'Bằng chứng',
 };
 

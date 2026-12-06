@@ -29,10 +29,10 @@ async function main() {
     staffProfile: { create: { employeeCode: 'EMP-OP-001', phone: '0901000001', regions: ['Hồ Chí Minh'] } },
   });
   const staff2 = await user('seed.staff2@flextrip.dev', 'Phạm Thị Lan', [Role.STAFF], pw, {
-    staffProfile: { create: { employeeCode: 'EMP-OP-002', phone: '0901000002', regions: ['Đà Lạt', 'Hà Nội'] } },
+    staffProfile: { create: { employeeCode: 'EMP-OP-002', phone: '0901000002', regions: ['Đà Nẵng', 'Hà Nội'] } },
   });
 
-  const cities = ['Quận 1, TP. Hồ Chí Minh', 'Hoàn Kiếm, Hà Nội', 'Phường 1, Đà Lạt', 'Hải Châu, Đà Nẵng'];
+  const cities = ['Quận 1, TP. Hồ Chí Minh', 'Hoàn Kiếm, Hà Nội', 'Sơn Trà, Đà Nẵng', 'Hải Châu, Đà Nẵng'];
   const categories = ['VEHICLE', 'STAY', 'CAMPING_TREKKING', 'EXPERIENCE'];
   const providers = [];
   for (let i = 1; i <= 3; i++) {
@@ -117,7 +117,7 @@ async function main() {
   await prisma.staffAssignmentRule.createMany({
     data: [
       { name: 'HCM — Hùng', region: 'Hồ Chí Minh', staffId: staff1.id, priority: 50 },
-      { name: 'Đà Lạt — Lan', region: 'Đà Lạt', staffId: staff2.id, priority: 40 },
+      { name: 'Đà Nẵng — Lan', region: 'Đà Nẵng', staffId: staff2.id, priority: 40 },
     ],
   });
 

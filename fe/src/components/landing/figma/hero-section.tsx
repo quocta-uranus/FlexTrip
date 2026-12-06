@@ -17,10 +17,10 @@ const HERO_IMAGES = [
 ];
 
 const SUGGESTIONS = [
-  'Lều cắm trại Đà Lạt',
+  'Lều cắm trại Đà Nẵng',
   'GoPro lặn biển',
-  'Thuyền SUP Trị An',
-  'Balo leo núi Fansipan',
+  'Thuyền SUP Đà Nẵng',
+  'Balo leo núi Hà Nội',
 ];
 
 const DEFAULT_HEADLINE = (
@@ -283,7 +283,7 @@ export function HeroSection({
                   rows={3}
                   value={aiQuery}
                   onChange={(e) => setAiQuery(e.target.value)}
-                  placeholder="Ví dụ: 'Cần lều 4 người và bếp dã ngoại đi cắm trại ở Đà Lạt cuối tuần này, giá hợp lý...'"
+                  placeholder="Ví dụ: 'Cần lều 4 người và bếp dã ngoại đi cắm trại ở Đà Nẵng cuối tuần này, giá hợp lý...'"
                   className="w-full p-3.5 text-sm rounded-2xl border border-sky-200 bg-sky-50/40 text-ink placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/30 resize-none font-medium"
                 />
               </div>

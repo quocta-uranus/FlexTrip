@@ -71,7 +71,7 @@ export function TrustSection() {
             </p>
             <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
               <span className="font-bold text-[#0A1C2A]">Trải nghiệm Traveler</span>
-              <span>Đà Lạt, Lâm Đồng</span>
+              <span>Đà Nẵng</span>
             </div>
           </div>
         </div>

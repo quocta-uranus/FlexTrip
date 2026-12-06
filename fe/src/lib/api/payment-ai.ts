@@ -22,6 +22,8 @@ export interface CashflowForecast {
   confirmedRevenue: number;
   projectedBookings: number;
   avgRevenuePerBooking: number;
+  rangeLow: number;
+  rangeHigh: number;
   trend: 'up' | 'stable' | 'down';
   reasoning: string;
 }

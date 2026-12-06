@@ -15,7 +15,8 @@ import { AiDescriptionPanel } from '@/components/listing/AiDescriptionPanel';
 import { PriceSuggestionCard } from '@/components/pricing/PriceSuggestionCard';
 import { AutoAdjustSettings } from '@/components/pricing/AutoAdjustSettings';
 import { LISTING_CATEGORIES } from '@/constants/categories';
-import { COMMON_AMENITIES, VN_PROVINCES } from '@/constants/listing-form';
+import { COMMON_AMENITIES } from '@/constants/listing-form';
+import { SUPPORTED_CITIES, toSupportedCity } from '@/constants/cities';
 import type { Listing } from '@/types/listing';
 
 const inputCls = [
@@ -118,7 +119,7 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
       description: listing.description,
       price: Number(listing.price),
       currency: listing.currency,
-      location: listing.location,
+      location: toSupportedCity(listing.location),
       category: listing.category,
       amenities: listing.amenities,
       imageUrls: listing.imageUrls,
@@ -138,10 +139,6 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
   const watchDescription = watch('description') ?? '';
   const watchPrice = Number(watch('price')) || 0;
   const watchPenalties = watch('penaltyRules') ?? [];
-
-  const provinceOptions: string[] = [...VN_PROVINCES];
-  // Older listings may hold a free-text location that is not in the province list
-  if (watchLocation && !provinceOptions.includes(watchLocation)) provinceOptions.unshift(watchLocation);
 
   function toggleAmenity(a: string) {
     const next = amenities.includes(a) ? amenities.filter((x) => x !== a) : [...amenities, a];
@@ -235,16 +232,16 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
               </Field>
 
               <Field label="Khu vực nhận/trả hàng" error={errors.location?.message} required
-                hint="Tỉnh/thành phố nơi khách đến nhận và trả sản phẩm">
+                hint="Hiện FlexTrip hoạt động tại Hà Nội, Đà Nẵng và TP. Hồ Chí Minh">
                 <div className="relative">
                   <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <select
                     {...register('location')}
                     className={`${inputCls} cursor-pointer appearance-none pl-10 pr-10`}
                   >
-                    <option value="" disabled>Chọn tỉnh / thành phố…</option>
-                    {provinceOptions.map((p) => (
-                      <option key={p} value={p}>{p}</option>
+                    <option value="" disabled>Chọn thành phố…</option>
+                    {SUPPORTED_CITIES.map((c) => (
+                      <option key={c.name} value={c.name}>{c.name}</option>
                     ))}
                   </select>
                   <svg

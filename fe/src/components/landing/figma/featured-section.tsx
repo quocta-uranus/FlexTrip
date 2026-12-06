@@ -6,12 +6,10 @@ import { useQuery } from '@tanstack/react-query';
 import { listingApi } from '@/lib/api/client';
 import type { Listing, ListingCategory } from '@/types/listing';
 import { LISTING_CATEGORIES } from '@/constants/categories';
+import { SUPPORTED_CITIES } from '@/constants/cities';
 import { ListingCard } from '@/components/listing-card';
 import { ChevronDown } from 'lucide-react';
 import { PillButton } from '@/components/ui/pill-button';
-
-const LOCATIONS = ['Đà Lạt', 'Đà Nẵng', 'Hà Nội', 'Hồ Chí Minh', 'Nha Trang', 'Sa Pa'];
-
 const SELECT_CLASS =
   'h-10 w-full appearance-none rounded-full border border-sky-100 bg-sky-50/70 pl-4 pr-9 text-[13px] font-semibold text-ink outline-none transition-colors hover:border-sky-200 focus:border-brand focus:ring-2 focus:ring-brand/20 cursor-pointer';
 
@@ -85,9 +83,9 @@ export function FeaturedSection() {
             className={SELECT_CLASS}
           >
             <option value="">Tất cả địa điểm</option>
-            {LOCATIONS.map((city) => (
-              <option key={city} value={city}>
-                {city}
+            {SUPPORTED_CITIES.map((city) => (
+              <option key={city.name} value={city.searchTerm}>
+                {city.name}
               </option>
             ))}
           </select>

@@ -29,7 +29,7 @@ Chỉ điền keyword khi khách nêu rõ tên một món đồ cụ thể (khi 
 
 Quy tắc:
 - keyword: tên món đồ cốt lõi, 1–3 từ (vd "lều", "flycam", "xe đẩy"). Bỏ số người, địa điểm, giá, ngày.
-- location: tên địa danh (vd "Đà Lạt", "Đà Nẵng"), không thêm "ở", "tại".
+- location: tên địa danh (vd "Đà Nẵng", "Hà Nội", "TP. Hồ Chí Minh"), không thêm "ở", "tại".
 - category: một trong
   CAMERA_GEAR (máy ảnh, flycam, gopro, chụp ảnh, quay phim),
   CAMPING (lều, túi ngủ, bếp dã ngoại, cắm trại),
@@ -47,7 +47,7 @@ Câu chỉ nêu giá, ngày hoặc địa điểm mà không nói món đồ v�
 Ví dụ:
 "các sản phẩm dưới 200k" -> {"maxPrice":200000,"summary":"Tìm sản phẩm dưới 200.000₫."}
 "tôi có em bé và đi du lịch ở đà nẵng" -> {"needs":["xe đẩy em bé","ghế ngồi cho bé","vali du lịch","đồ đi biển cho bé"],"location":"Đà Nẵng","summary":"Gợi ý đồ cho chuyến đi Đà Nẵng cùng em bé."}
-"thuê lều đi Đà Lạt dưới 300k" -> {"keyword":"lều","category":"CAMPING","location":"Đà Lạt","maxPrice":300000,"summary":"Tìm lều ở Đà Lạt, dưới 300.000₫."}`;
+"thuê lều đi Đà Nẵng dưới 300k" -> {"keyword":"lều","category":"CAMPING","location":"Đà Nẵng","maxPrice":300000,"summary":"Tìm lều ở Đà Lạt, dưới 300.000₫."}`;
 
 const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 10;
