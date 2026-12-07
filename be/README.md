@@ -102,4 +102,4 @@ Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
 
 Pushes to `main` that touch `be/**` trigger `.github/workflows/deploy-be.yml`, which builds and syncs the backend to the VPS.
 
-<!-- deploy trigger: 2026-12-01 -->
+<!-- deploy trigger: 2026-12-07 -->
