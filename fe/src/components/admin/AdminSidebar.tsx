@@ -51,6 +51,13 @@ const ADMIN_NAV = [
   },
 ];
 
+// Longest match wins, so a nested page such as /admin/reviews/terms does not also highlight its parent.
+function findActiveHref(pathname: string): string | undefined {
+  return ADMIN_NAV.flatMap((group) => group.items.map((item) => item.href))
+    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
+}
+
 const ICONS: Record<string, ReactElement> = {
   support: (
     <svg className="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
@@ -126,6 +133,7 @@ const ICONS: Record<string, ReactElement> = {
 
 export function AdminSidebar() {
   const pathname = usePathname();
+  const activeHref = findActiveHref(pathname);
   const me = useAuthStore((s) => s.user);
   const logout = useLogout();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -184,7 +192,7 @@ export function AdminSidebar() {
             </p>
             <div className="space-y-0.5">
               {group.items.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(item.href + "/");
+                const active = item.href === activeHref;
                 return (
                   <Link
                     key={item.id}
