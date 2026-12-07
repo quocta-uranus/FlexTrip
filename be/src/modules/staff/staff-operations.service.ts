@@ -25,6 +25,8 @@ const DETAIL_INCLUDE = {
   contract: { select: { status: true, terms: true, penaltyRules: true, productConditionNote: true, travelerSignedAt: true, providerSignedAt: true, checkInPhotos: true, checkOutPhotos: true } },
   payment: { select: { rentalAmount: true, rentalPaidAt: true } },
   staffMediations: { orderBy: { createdAt: 'desc' as const } },
+  // Only the existence of a closed dispute matters: it lets staff finish the return without the inspection checklist
+  disputes: { where: { status: { in: [DisputeStatus.RESOLVED, DisputeStatus.REJECTED] } }, select: { id: true }, take: 1 },
 } satisfies Prisma.BookingInclude;
 
 @Injectable()
@@ -75,6 +77,7 @@ export class StaffOperationsService {
         traveler: booking.traveler,
         deliveryMethod: booking.deliveryMethod,
         deliveryAddress: booking.deliveryAddress,
+        disputeResolved: booking.disputes.length > 0,
       };
       return [
         ...(booking.startDate >= from && booking.startDate < to
@@ -176,8 +179,10 @@ export class StaffOperationsService {
       throw new ConflictException({ code: 'INVALID_BOOKING_STATUS', message: 'Chỉ xác nhận nhận lại sau khi đã bàn giao.' });
     if (booking.checkedOutAt)
       throw new ConflictException({ code: 'RETURN_ALREADY_CONFIRMED', message: 'Tác vụ nhận lại đã hoàn thành.' });
+    // Admin already ruled on the damage, so re-running the inspection would only contradict that ruling
+    const disputeResolved = booking.disputes.length > 0;
     const failed = dto.checklist?.filter((i) => !i.ok) ?? [];
-    if (failed.length > 0 && booking.status !== BookingStatus.DISPUTED)
+    if (failed.length > 0 && booking.status !== BookingStatus.DISPUTED && !disputeResolved)
       throw new ConflictException({
         code: 'INSPECTION_NOT_PASSED',
         message: `Còn hạng mục chưa đạt: ${failed.map((i) => i.label).join(', ')}. Hãy lập biên bản thương lượng hoặc chuyển Admin trước khi hoàn thành.`,

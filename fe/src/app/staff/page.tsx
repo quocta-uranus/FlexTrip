@@ -470,6 +470,7 @@ export default function StaffDashboard() {
         open={Boolean(conditionTask)}
         type={conditionTask?.type ?? 'HANDOVER'}
         bookingId={conditionTask?.bookingId ?? ''}
+        disputeResolved={conditionTask?.disputeResolved}
         context={conditionTask ? { title: conditionTask.listing.title, caption: `Traveler: ${conditionTask.traveler.name}` } : undefined}
         onClose={() => setConditionTask(null)}
         onDone={setNotice}

@@ -12,6 +12,7 @@ export interface StaffTask {
   completedAt: string | null;
   deliveryMethod: 'PICKUP' | 'DELIVERY';
   deliveryAddress: string | null;
+  disputeResolved?: boolean;
   listing: {
     id: string;
     title: string;
@@ -59,6 +60,7 @@ export interface StaffBooking {
   checkedOutAt: string | null;
   handoverCondition?: string | null;
   returnCondition?: string | null;
+  disputes?: { id: string }[];
   listing: {
     id: string;
     title: string;
