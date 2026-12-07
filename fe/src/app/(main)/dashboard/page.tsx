@@ -172,7 +172,7 @@ export default function DashboardPage() {
         </div>
 
         {/* ── Main Grid ── */}
-        <div className="mb-8 grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="mb-8 grid gap-6 lg:grid-cols-2">
 
           {/* Recent bookings */}
           <SectionCard title="Đơn đặt thuê gần đây" link="/dashboard/bookings" linkLabel="Xem tất cả">
@@ -189,7 +189,7 @@ export default function DashboardPage() {
                 ))}
               </div>
             ) : !bookings?.length ? (
-              <div className="flex flex-col items-center justify-center py-14 text-center">
+              <div className="flex flex-1 flex-col items-center justify-center py-14 text-center">
                 <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50">
                   <ShoppingBag className="h-7 w-7 text-slate-300" />
                 </div>
@@ -251,7 +251,7 @@ export default function DashboardPage() {
                 ))}
               </div>
             ) : !listings?.length ? (
-              <div className="flex flex-col items-center justify-center py-14 text-center">
+              <div className="flex flex-1 flex-col items-center justify-center py-14 text-center">
                 <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50">
                   <Package className="h-7 w-7 text-slate-300" />
                 </div>
@@ -312,7 +312,7 @@ export default function DashboardPage() {
         </div>
 
         {/* ── Quick Links ── */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-3">
           <QuickLink href="/dashboard/bookings"    icon={BarChart2}      label="Quản lý đơn thuê"  sub="Duyệt, bắt đầu, hoàn thành" color="#2a7bd9" />
           <QuickLink href="/dashboard/listings/new" icon={Plus}           label="Thêm sản phẩm"     sub="Đăng sản phẩm cho thuê"     color="#10b981" />
           <QuickLink href="/profile/shop"           icon={Store}          label="Cập nhật Shop"     sub="Thông tin cửa hàng, địa chỉ" color="#f59e0b" />
