@@ -468,6 +468,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
         open={!!conditionDialog}
         type={conditionDialog ?? 'HANDOVER'}
         providerCondition={booking.contract?.productConditionNote}
+        disputeResolved={(booking.disputes?.length ?? 0) > 0}
         context={{
           title: booking.listing.title,
           caption: conditionDialog === 'RETURN'

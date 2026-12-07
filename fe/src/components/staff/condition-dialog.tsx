@@ -27,6 +27,8 @@ interface ConditionDialogProps {
   type: 'HANDOVER' | 'RETURN';
   bookingId: string;
   providerCondition?: string | null;
+  /** Admin already ruled on a dispute for this order, so the return needs no inspection ticks. */
+  disputeResolved?: boolean;
   /** Which order this is about, shown under the title so the staff member knows what they are confirming. */
   context?: { title: string; caption?: string };
   onClose: () => void;
@@ -36,16 +38,17 @@ interface ConditionDialogProps {
 
 // Dùng chung cho trang chi tiết booking và dashboard để checklist luôn hiển thị đủ, không có đường xác nhận nào bỏ qua được.
 export function ConditionDialog({
-  open, type, bookingId, providerCondition, context, onClose, onDone, onReportIssue,
+  open, type, bookingId, providerCondition, disputeResolved = false, context, onClose, onDone, onReportIssue,
 }: ConditionDialogProps) {
   const mutation = useConfirmStaffTask();
   const form = useForm<StaffConditionInput>({ resolver: zodResolver(staffConditionSchema) });
   const items = INSPECTION_ITEMS[type];
   const isReturn = type === 'RETURN';
+  const skipChecklist = isReturn && disputeResolved;
   const [checked, setChecked] = useState<boolean[]>([]);
   const ticks = items.map((_, i) => checked[i] ?? false);
   const done = ticks.filter(Boolean).length;
-  const blocked = done < items.length;
+  const blocked = !skipChecklist && done < items.length;
 
   const file = form.watch('file') as File | undefined;
   const [preview, setPreview] = useState<string | null>(null);
@@ -63,7 +66,7 @@ export function ConditionDialog({
     mutation.mutate(
       {
         bookingId, type, conditionNote: v.conditionNote, file: v.file,
-        checklist: items.map((label, i) => ({ label, ok: ticks[i] })),
+        checklist: skipChecklist ? [] : items.map((label, i) => ({ label, ok: ticks[i] })),
       },
       {
         onSuccess: () => {
@@ -97,61 +100,69 @@ export function ConditionDialog({
               </div>
             )}
 
-            <FormSection
-              step={1}
-              title={isReturn ? 'Kiểm tra thiết bị khi nhận lại' : 'Xác nhận thiết bị đúng như mô tả'}
-              aside={
-                <span className="flex items-center gap-2 text-xs text-slate-500">
-                  <span
-                    className="flex h-[26px] w-[26px] items-center justify-center rounded-full"
-                    style={{ background: `conic-gradient(#059669 ${(done / items.length) * 360}deg, #e2e8f0 0deg)` }}
-                  >
-                    <span className="block h-[18px] w-[18px] rounded-full bg-white" />
-                  </span>
-                  {done}/{items.length}
-                </span>
-              }
-            >
-              <div className="space-y-2">
-                {items.map((label, i) => (
-                  <button
-                    key={label}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={ticks[i]}
-                    onClick={() => setChecked(ticks.map((t, j) => (j === i ? !t : t)))}
-                    className={cn(
-                      'flex w-full items-center gap-3 rounded-[13px] border px-3.5 py-3 text-left text-sm transition-colors',
-                      ticks[i] ? 'border-emerald-600 bg-emerald-50/70 text-slate-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
-                    )}
-                  >
+            {skipChecklist && (
+              <div className="rounded-[13px] bg-emerald-50 p-3.5 text-[13px] leading-relaxed text-emerald-800 ring-1 ring-emerald-100">
+                Tranh chấp của đơn này đã được Admin xử lý xong. Bạn chỉ cần chụp ảnh nhận lại và bấm hoàn thành, không cần kiểm tra lại từng hạng mục.
+              </div>
+            )}
+
+            {!skipChecklist && (
+              <FormSection
+                step={1}
+                title={isReturn ? 'Kiểm tra thiết bị khi nhận lại' : 'Xác nhận thiết bị đúng như mô tả'}
+                aside={
+                  <span className="flex items-center gap-2 text-xs text-slate-500">
                     <span
+                      className="flex h-[26px] w-[26px] items-center justify-center rounded-full"
+                      style={{ background: `conic-gradient(#059669 ${(done / items.length) * 360}deg, #e2e8f0 0deg)` }}
+                    >
+                      <span className="block h-[18px] w-[18px] rounded-full bg-white" />
+                    </span>
+                    {done}/{items.length}
+                  </span>
+                }
+              >
+                <div className="space-y-2">
+                  {items.map((label, i) => (
+                    <button
+                      key={label}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={ticks[i]}
+                      onClick={() => setChecked(ticks.map((t, j) => (j === i ? !t : t)))}
                       className={cn(
-                        'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px]',
-                        ticks[i] ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent',
+                        'flex w-full items-center gap-3 rounded-[13px] border px-3.5 py-3 text-left text-sm transition-colors',
+                        ticks[i] ? 'border-emerald-600 bg-emerald-50/70 text-slate-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
                       )}
                     >
-                      <Check className="h-3 w-3" strokeWidth={3} />
-                    </span>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {blocked && (
-                <div className="flex flex-col gap-2.5 rounded-[13px] border border-amber-200 bg-amber-50 p-3 text-[12.5px] leading-relaxed text-amber-800 sm:flex-row sm:items-center">
-                  <span className="flex-1">
-                    {isReturn
-                      ? 'Còn hạng mục chưa đạt? Đừng hoàn thành, hãy lập biên bản thương lượng để ghi nhận.'
-                      : 'Thiết bị có vấn đề? Đừng bàn giao, hãy lập biên bản thương lượng để ghi nhận.'}
-                  </span>
-                  <ActionButton variant="warn" size="sm" className="shrink-0" onClick={() => { onClose(); onReportIssue(); }}>
-                    <Scale className="h-4 w-4" />Lập biên bản
-                  </ActionButton>
+                      <span
+                        className={cn(
+                          'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px]',
+                          ticks[i] ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 text-transparent',
+                        )}
+                      >
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </span>
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              )}
-            </FormSection>
+                {blocked && (
+                  <div className="flex flex-col gap-2.5 rounded-[13px] border border-amber-200 bg-amber-50 p-3 text-[12.5px] leading-relaxed text-amber-800 sm:flex-row sm:items-center">
+                    <span className="flex-1">
+                      {isReturn
+                        ? 'Còn hạng mục chưa đạt? Đừng hoàn thành, hãy lập biên bản thương lượng để ghi nhận.'
+                        : 'Thiết bị có vấn đề? Đừng bàn giao, hãy lập biên bản thương lượng để ghi nhận.'}
+                    </span>
+                    <ActionButton variant="warn" size="sm" className="shrink-0" onClick={() => { onClose(); onReportIssue(); }}>
+                      <Scale className="h-4 w-4" />Lập biên bản
+                    </ActionButton>
+                  </div>
+                )}
+              </FormSection>
+            )}
 
-            <FormSection step={2} title="Ảnh tình trạng" badge="required">
+            <FormSection step={skipChecklist ? 1 : 2} title="Ảnh tình trạng" badge="required">
               <label
                 htmlFor="condition-photo"
                 className={cn(
@@ -183,7 +194,7 @@ export function ConditionDialog({
               {form.formState.errors.file && <p className="text-xs text-red-600">{form.formState.errors.file.message}</p>}
             </FormSection>
 
-            <FormSection step={3} title="Ghi chú" badge="optional">
+            <FormSection step={skipChecklist ? 2 : 3} title="Ghi chú" badge="optional">
               <textarea
                 rows={3}
                 aria-label="Ghi chú"
