@@ -88,8 +88,20 @@ describe('buildContractDocument', () => {
   it('matches the refund policy implemented in RefundService', () => {
     const t = text();
     expect(t).toContain('hơn 7 ngày được hoàn 100%');
-    expect(t).toContain('từ 4 đến 7 ngày được hoàn phần tiền thuê đã thanh toán, không hoàn khoản đặt cọc');
+    expect(t).toContain('từ 4 đến 7 ngày được hoàn phần tiền thuê đã thanh toán, không hoàn khoản trả trước');
     expect(t).toContain('3 ngày trở xuống');
+  });
+
+  it('states the security deposit rules only when the order has one', () => {
+    expect(text()).not.toContain('Cọc bảo đảm');
+    const p = base();
+    p.booking.securityDeposit = 5_000_000;
+    p.booking.claimWindowHours = 48;
+    const t = text(p);
+    expect(t).toContain('Cọc bảo đảm (hoàn lại nếu không có khiếu nại)');
+    expect(t).toContain('5.000.000 VNĐ');
+    expect(t).toContain('48 giờ để khiếu nại');
+    expect(t).toContain('chỉ bảo đảm trong phạm vi cọc đang giữ');
   });
 
   it('omits the contract number line in a preview', () => {

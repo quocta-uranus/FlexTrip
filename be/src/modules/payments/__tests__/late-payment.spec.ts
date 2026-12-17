@@ -2,9 +2,9 @@ import { BookingStatus, PaymentStatus } from '@prisma/client';
 import { PaymentsService } from '../payments.service';
 
 // Plain functions because the suite runs as ESM, where the `jest` global is unavailable
-function setup(opts: { status: BookingStatus; holdExpired?: boolean }) {
+function setup(opts: { status: BookingStatus; holdExpired?: boolean; securityDeposit?: number }) {
   const booking = {
-    id: 'b1', status: opts.status, travelerId: 't1',
+    id: 'b1', status: opts.status, travelerId: 't1', securityDeposit: opts.securityDeposit ?? 0, inspectionFee: 0,
     holdExpiresAt: new Date(Date.now() + (opts.holdExpired ? -60_000 : 60_000)),
     listing: { title: 'Lều', providerId: 'p1' },
   };
@@ -84,5 +84,11 @@ describe('PayOS money arriving late', () => {
     await t.pay('R');
     await t.pay('R');
     expect(t.walletTx).toEqual([expect.objectContaining({ type: 'REFUND', amount: 200 })]);
+  });
+
+  it('refunds the security deposit together with rental money for a cancelled order', async () => {
+    const t = setup({ status: BookingStatus.CANCELLED, securityDeposit: 50 });
+    await t.pay('R');
+    expect(t.walletTx).toEqual([expect.objectContaining({ type: 'REFUND', amount: 250 })]);
   });
 });

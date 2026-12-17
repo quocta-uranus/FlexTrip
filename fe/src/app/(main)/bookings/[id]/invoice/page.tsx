@@ -178,11 +178,11 @@ export default function InvoicePage() {
           {/* Payment status: số tiền thực đã trả, không phải tổng đơn */}
           <div className="mt-6 space-y-2 rounded-xl p-4 text-sm" style={{ background: isPaid ? '#f0fdf4' : '#fff7ed', border: `1px solid ${isPaid ? '#bbf7d0' : '#fed7aa'}` }}>
             <p className="text-xs font-bold uppercase tracking-wider" style={{ color: isPaid ? '#15803d' : '#c2410c' }}>
-              {!isPaid ? 'Chưa thanh toán' : invoice.payment.remainingAmount > 0 ? '✓ Đã đặt cọc' : '✓ Đã thanh toán đủ'}
+              {!isPaid ? 'Chưa thanh toán' : invoice.payment.remainingAmount > 0 ? '✓ Đã trả trước' : '✓ Đã thanh toán đủ'}
             </p>
             {invoice.payment.depositPaid > 0 && (
               <div className="flex justify-between" style={{ color: '#5a6b85' }}>
-                <span>Tiền cọc đã trả{invoice.payment.gateway ? ` (${PAYMENT_METHOD_LABELS[invoice.payment.gateway] ?? invoice.payment.gateway})` : ''}</span>
+                <span>Khoản trả trước đã trả{invoice.payment.gateway ? ` (${PAYMENT_METHOD_LABELS[invoice.payment.gateway] ?? invoice.payment.gateway})` : ''}</span>
                 <span>{invoice.payment.depositPaid.toLocaleString('vi-VN')}₫</span>
               </div>
             )}

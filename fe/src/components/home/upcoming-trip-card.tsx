@@ -188,7 +188,7 @@ export function UpcomingTripCard() {
               {deposit ? (
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-slate-400" />
-                  Tiền cọc <b className="text-ink">{moneyFmt.format(Number(deposit))} ₫</b>
+                  Trả trước <b className="text-ink">{moneyFmt.format(Number(deposit))} ₫</b>
                 </span>
               ) : null}
             </div>

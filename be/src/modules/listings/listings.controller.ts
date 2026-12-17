@@ -70,6 +70,12 @@ export class ListingsController {
     return this.svc.findLocations();
   }
 
+  @Get('value-tiers')
+  @ApiOperation({ summary: 'Public: ngưỡng phân mức giá trị thiết bị' })
+  valueTiers() {
+    return this.svc.valueTiers();
+  }
+
   @Get('me')
   @ApiBearerAuth()
   @UseGuards(AccessTokenGuard, RolesGuard)
@@ -84,6 +90,13 @@ export class ListingsController {
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Get(':id/deposit-estimate')
+  @ApiOperation({ summary: 'Public: cọc bảo đảm dự kiến cho một thiết bị' })
+  @ApiQuery({ name: 'quantity', required: false, type: Number })
+  depositEstimate(@Param('id') id: string, @Query('quantity') quantity?: string) {
+    return this.svc.depositEstimate(id, Math.max(1, Math.floor(Number(quantity) || 1)));
   }
 
   @Get(':id')
@@ -174,7 +187,8 @@ export class ListingsController {
   @Post('upload-image')
   @ApiBearerAuth()
   @UseGuards(AccessTokenGuard, RolesGuard)
-  @Roles(Role.PROVIDER)
+  // Traveler cũng gửi ảnh trả đồ ở chế độ bàn giao SELF nên không thể chỉ cho Provider
+  @Roles(Role.PROVIDER, Role.TRAVELER)
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Upload một ảnh lên Supabase, trả về URL' })
@@ -211,11 +225,12 @@ export class ListingsController {
     const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws);
 
     const dtos: CreateListingDto[] = rows
-      .filter((r) => r['title'] && r['price'] && r['location'] && r['category'])
+      .filter((r) => r['title'] && r['price'] && r['location'] && r['category'] && Number(r['marketValue']) > 0)
       .map((r) => ({
         title: String(r['title']),
         description: String(r['description'] ?? r['title']),
         price: Number(r['price']),
+        marketValue: Number(r['marketValue']),
         currency: String(r['currency'] ?? 'VND'),
         location: String(r['location']),
         category: String(r['category']) as any,

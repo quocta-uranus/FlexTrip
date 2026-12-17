@@ -72,7 +72,7 @@ function PaymentReturnContent() {
         <p className="mt-2 text-sm" style={{ color: '#5a6b85' }}>
           {bookingStatus === 'CONFIRMED'
             ? 'Giao dịch đã được xác nhận. Bạn đã thanh toán đủ tiền thuê, provider sẽ giao hàng theo lịch.'
-            : 'Đã nhận tiền cọc. Đơn thuê của bạn đang chờ provider xác nhận, sau đó bạn sẽ thanh toán nốt tiền thuê trong 24 giờ.'}
+            : 'Đã nhận khoản trả trước. Đơn thuê của bạn đang chờ provider xác nhận, sau đó bạn sẽ thanh toán nốt tiền thuê trong 24 giờ.'}
         </p>
         {bookingId ? (
           <p className="mt-1 text-xs" style={{ color: '#8694ad' }}>Tự động chuyển hướng sau 3 giây…</p>

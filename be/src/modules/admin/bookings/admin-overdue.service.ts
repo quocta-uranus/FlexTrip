@@ -1,6 +1,8 @@
+import { addWorkingDays } from '../../disputes/dispute-rules';
+import { readConfig } from '../../system-config/read-config';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  BookingStatus, CancelledBy, ContractStatus, DisputePriority, DisputeStatus, DisputeType, NotificationType,
+  BookingStatus, CancelledBy, ContractStatus, DisputePriority, DisputeScenario, DisputeStatus, DisputeType, NotificationType,
   PaymentGateway, PaymentStatus, Prisma, RefundReason, RefundStatus, WalletTxType,
 } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -181,6 +183,8 @@ export class AdminOverdueService {
           type: DisputeType.DAMAGE_CLAIM,
           priority: DisputePriority.HIGH,
           status: DisputeStatus.OPEN,
+          scenario: DisputeScenario.LATE_RETURN,
+          slaDueAt: addWorkingDays(new Date(), (await readConfig(tx, ['dispute_sla_working_days'] as const)).dispute_sla_working_days),
           reason: `Trả thiết bị quá hạn ${fee.lateDays} ngày`,
           requestedAmount: new Prisma.Decimal(fee.amount),
         },

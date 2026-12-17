@@ -23,7 +23,7 @@ export default function CheckinPage() {
 
   const isProvider = booking && user?.id === booking.listing?.providerId;
   const canCheckin = booking?.status === 'CONFIRMED';
-  const isReady = !!idPhotoUrl && checkInPhotos.length >= 3;
+  const isReady = checkInPhotos.length >= 3;
 
   async function handleSubmit() {
     if (!isReady) return;
@@ -32,8 +32,7 @@ export default function CheckinPage() {
       await checkin.mutateAsync({
         bookingId,
         payload: {
-          idDocumentUrl: idPhotoUrl!,
-          idDocumentType,
+          ...(idPhotoUrl ? { idDocumentUrl: idPhotoUrl, idDocumentType } : {}),
           checkInPhotos,
         },
       });
@@ -69,11 +68,11 @@ export default function CheckinPage() {
     );
   }
 
-  if (booking.assignedStaff) {
+  if (booking.handoverMode !== 'SELF') {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#f6fbfe] px-4 text-center">
         <p className="max-w-md text-sm text-slate-500">
-          Nhân viên <strong className="text-slate-800">{booking.assignedStaff.name}</strong> được giao bàn giao thiết bị cho đơn này,
+          Đơn này có nhân viên kiểm định của FlexTrip bàn giao thiết bị{booking.handoverReason ? ` (${booking.handoverReason})` : ''},
           nên bạn không cần checkin. Nhân viên sẽ xác nhận và bắt đầu cuộc thuê.
         </p>
         <Link href={`/bookings/${bookingId}`} className="text-sm font-medium text-[#2a7bd9]">← Về chi tiết đơn</Link>
@@ -104,12 +103,15 @@ export default function CheckinPage() {
           <span style={{ color: '#0f1729' }}>Giao hàng (Check-in)</span>
         </nav>
 
-        <h1 className="mb-2 text-2xl font-bold" style={{ color: '#0f1729' }}>Xác nhận giao hàng</h1>
+        <h1 className="mb-2 text-2xl font-bold" style={{ color: '#0f1729' }}>Biên bản bàn giao</h1>
         <p className="mb-8 text-sm" style={{ color: '#5a6b85' }}>
           Đơn: <span className="font-semibold" style={{ color: '#0f1729' }}>{booking.listing?.title}</span>
           {' · '}Khách: <span className="font-semibold" style={{ color: '#0f1729' }}>{booking.traveler?.name}</span>
         </p>
 
+        <p className="mb-6 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-relaxed text-blue-800">
+          Hai bên tự bàn giao: bạn gửi ảnh tình trạng, người thuê xem và xác nhận đã nhận trong ứng dụng thì kỳ thuê mới bắt đầu.
+        </p>
         <div className="space-y-6">
           {/* Step 1: CCCD */}
           <div className="rounded-2xl border bg-white p-6" style={{ borderColor: '#DCEFFB' }}>
@@ -117,7 +119,7 @@ export default function CheckinPage() {
               <div className="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: idPhotoUrl ? '#16a34a' : '#2a7bd9' }}>
                 {idPhotoUrl ? '✓' : '1'}
               </div>
-              <h2 className="text-base font-semibold" style={{ color: '#0f1729' }}>Xác minh CCCD / Hộ chiếu</h2>
+              <h2 className="text-base font-semibold" style={{ color: '#0f1729' }}>Xác minh CCCD / Hộ chiếu (không bắt buộc)</h2>
             </div>
             <IdCaptureStep
               idPhotoUrl={idPhotoUrl}
@@ -173,13 +175,12 @@ export default function CheckinPage() {
                 </svg>
                 Đang xử lý…
               </span>
-            ) : '✓ Xác nhận đã giao hàng → Bắt đầu kỳ thuê'}
+            ) : '✓ Gửi biên bản bàn giao cho người thuê'}
           </button>
 
           {!isReady && (
             <p className="text-center text-xs" style={{ color: '#8694ad' }}>
-              Hoàn thành: {!idPhotoUrl ? '① Ảnh CCCD ' : ''}
-              {checkInPhotos.length < 3 ? `② Ảnh sản phẩm (${checkInPhotos.length}/3)` : ''}
+              Cần thêm ảnh sản phẩm ({checkInPhotos.length}/3)
             </p>
           )}
         </div>

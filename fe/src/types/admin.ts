@@ -21,7 +21,7 @@ export const LISTING_STATUS_LABEL: Record<ListingStatus, string> = {
   REMOVED: "Đã gỡ",
 };
 
-export type ListingTab = "FLAGGED" | "ACTIVE" | "SUSPENDED" | "REMOVED" | "ALL";
+export type ListingTab = "FLAGGED" | "PENDING_HIGH_VALUE" | "ACTIVE" | "SUSPENDED" | "REMOVED" | "ALL";
 export type ModerateAction = "HIDE" | "REMOVE" | "RESTORE" | "KEEP";
 export type DisputeType =
   | "REFUND_REQUEST"
@@ -124,6 +124,11 @@ export interface AdminListing {
   imageUrl: string | null;
   status: ListingStatus;
   provider: Ref;
+  marketValue: number | null;
+  isHighValue: boolean;
+  highValueApprovedAt: string | null;
+  conditionCommitmentUrls: string[];
+  conditionVerifiedBy: string | null;
   openFlagsCount: number;
   latestFlag: { reason: string; createdAt: string } | null;
   createdAt: string;
@@ -211,6 +216,17 @@ export interface AdminDisputeDetail extends AdminDispute {
   description: string | null;
   resolution: string | null;
   penaltyAmount: number | null;
+  scenario: DisputeScenario | null;
+  respondByAt: string | null;
+  slaDueAt: string | null;
+  deductedFromDeposit: number | null;
+  excessAmount: number | null;
+  excessStatus: 'NONE' | 'OUTSTANDING' | 'PAID' | 'WAIVED';
+  staffProcedureOk: boolean | null;
+  hasStaff: boolean;
+  securityDeposit: { status: string; held: number | null; deducted: number | null };
+  submissions: DisputeSubmissionItem[];
+  suggestion: DisputeSuggestion | null;
   openedBy: Ref;
   handledBy: Ref | null;
   resolvedAt: string | null;
@@ -481,12 +497,16 @@ export interface AdminBookingRow {
   _count: { staffMediations: number };
 }
 export interface AdminBookingDetail extends AdminBookingRow {
+  canSettleNow: boolean;
   notes: string | null;
   cancelledBy: string | null;
   cancellationReason: string | null;
   cancelledAt: string | null;
   checkedInAt: string | null;
   checkedOutAt: string | null;
+  handoverMode: 'SELF' | 'STAFF' | null;
+  handoverReason: string | null;
+  handoverSubmittedAt: string | null;
   listing: AdminBookingRow['listing'] & {
     price: number | string;
     currency: string;
@@ -524,6 +544,8 @@ export interface CommissionRow {
   gateway: string | null;
   platformFee: number;
   staffFee: number;
+  staffFixedFee: number;
+  staffHighValueFee: number;
   providerNet: number;
   staffId: string | null;
   staffName: string | null;
@@ -532,7 +554,7 @@ export interface CommissionRow {
   createdAt: string;
 }
 export interface CommissionList extends Paginated<CommissionRow> {
-  summary: { count: number; platformFee: number; staffFee: number; providerNet: number };
+  summary: { count: number; platformFee: number; staffFee: number; staffInspectionFee: number; providerNet: number };
 }
 export interface StaffCommissionSummary {
   staff: { id: string; name: string; email: string } | null;
@@ -544,6 +566,8 @@ export interface StaffCommissionSummary {
     startDate: string | null;
     endDate: string | null;
     staffFee: number;
+    staffFixedFee: number;
+    staffHighValueFee: number;
     settledAt: string | null;
   }[];
 }
@@ -634,3 +658,27 @@ export interface ReportSchedule {
 }
 
 export type HandoverFault = 'TRAVELER_NO_SHOW' | 'PROVIDER_FAULT' | 'PLATFORM_FAULT';
+
+export type DisputeScenario = 'DAMAGE_MINOR' | 'DAMAGE_MAJOR_OR_LOST' | 'LATE_RETURN' | 'TRAVELER_NO_SHOW' | 'PROVIDER_NO_DELIVERY';
+
+export interface DisputeSubmissionItem {
+  id: string;
+  side: 'TRAVELER' | 'PROVIDER' | 'STAFF';
+  authorName: string;
+  statement: string;
+  photoUrls: string[];
+  amount: number | null;
+  agrees: boolean;
+  createdAt: string;
+}
+
+export interface DisputeSuggestion {
+  scenario: DisputeScenario;
+  label: string;
+  rule: string;
+  evidence: string;
+  compensation: number;
+  refundAmount: number;
+  cap: number | null;
+  providerViolation: boolean;
+}

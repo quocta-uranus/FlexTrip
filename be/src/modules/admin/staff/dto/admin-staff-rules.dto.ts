@@ -38,3 +38,9 @@ export class ListAssignableBookingsQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: BookingStatus }) @IsOptional() @IsEnum(BookingStatus) status?: BookingStatus;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) search?: string;
 }
+
+export class RequireStaffDto {
+  @ApiProperty({ description: 'Lý do Admin yêu cầu nhân viên kiểm định' })
+  @IsString() @MaxLength(200)
+  reason!: string;
+}

@@ -7,6 +7,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { VouchersService } from '../vouchers/vouchers.service';
 import { BOOKING_QUEUE, BookingJob, isRentalSettled } from './booking.constants';
 import { OverdueService } from './overdue.service';
+import { DisruptionService } from './disruption.service';
 
 @Processor(BOOKING_QUEUE)
 export class BookingProcessor extends WorkerHost {
@@ -17,6 +18,7 @@ export class BookingProcessor extends WorkerHost {
     @Optional() private readonly paymentsSvc?: PaymentsService,
     @Optional() private readonly vouchersSvc?: VouchersService,
     @Optional() private readonly overdueSvc?: OverdueService,
+    @Optional() private readonly disruptionSvc?: DisruptionService,
   ) {
     super();
   }
@@ -51,6 +53,9 @@ export class BookingProcessor extends WorkerHost {
         break;
       case BookingJob.OVERDUE_SCAN:
         await this.overdueSvc?.scan();
+        break;
+      case BookingJob.DISRUPTION_EXPIRY:
+        await this.disruptionSvc?.expire(bookingId);
         break;
       default:
         this.logger.warn(`Unknown job: ${job.name}`);

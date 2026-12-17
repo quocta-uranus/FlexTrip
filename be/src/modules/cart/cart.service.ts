@@ -1,3 +1,4 @@
+import { assertNoOutstandingDebt } from '../disputes/outstanding-debt.util';
 import {
   BadRequestException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
@@ -7,6 +8,7 @@ import { AvailabilityService } from '../availability/availability.service';
 import { AddCartItemDto, CheckoutDto, UpdateCartItemDto } from './dto/cart.dto';
 import { VouchersService } from '../vouchers/vouchers.service';
 import { DEPOSIT_RATE, priceBooking, rentalDaysBetween } from '../booking/booking-price.util';
+import { computeSecurityDeposit } from '../booking/security-deposit.util';
 
 const HOLD_MINUTES = 15;
 
@@ -194,7 +196,7 @@ export class CartService {
             listing: {
               select: {
                 id: true, title: true, status: true, price: true,
-                providerId: true, quantity: true, depositRate: true, category: true,
+                providerId: true, quantity: true, depositRate: true, category: true, marketValue: true,
               },
             },
           },
@@ -234,6 +236,7 @@ export class CartService {
     const sortedListingIds = [...new Set(cart.items.map((i) => i.listingId))].sort();
 
     const bookings = await this.prisma.$transaction(async (tx) => {
+      await assertNoOutstandingDebt(tx, travelerId);
       // Row lock all listings in deterministic order to prevent deadlocks
       for (const lid of sortedListingIds) {
         await tx.$queryRaw`SELECT "id" FROM "Listing" WHERE "id" = ${lid} FOR UPDATE`;
@@ -273,6 +276,9 @@ export class CartService {
         const { totalPrice, depositAmount } = priceBooking({
           unitPrice, quantity: item.quantity, rentalDays,
         });
+        const securityDeposit = await computeSecurityDeposit(tx, {
+          marketValue: item.listing.marketValue?.toNumber() ?? null, unitPrice, quantity: item.quantity,
+        });
         const voucherCode = voucherByItem.get(item.id);
         const quote = voucherCode
           ? await this.vouchersSvc.quote(travelerId, voucherCode, { totalPrice, depositAmount, category: item.listing.category }, tx)
@@ -288,6 +294,7 @@ export class CartService {
             quantity: item.quantity,
             totalPrice,
             depositAmount,
+            securityDeposit,
             discountAmount,
             deliveryMethod: item.deliveryMethod,
             deliveryAddress: item.deliveryAddress,

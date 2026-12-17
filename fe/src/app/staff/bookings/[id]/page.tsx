@@ -236,6 +236,20 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
       {/* Handover and return, side by side */}
       <Card className="border-0 shadow-sm ring-1 ring-[#e2e8f3]">
+        <CardContent className="space-y-1 p-4 text-sm">
+          <p className="font-bold text-[#0f1729]">Thu nhập dự kiến của đơn này</p>
+          <p className="text-[#5a6b85]">
+            Phí kiểm định khách trả (A + C): <strong className="text-[#0f1729]">{Number(booking.inspectionFee ?? 0).toLocaleString('vi-VN')} VND</strong>
+            {' '}+ 2% tiền thuê (B): <strong className="text-[#0f1729]">{Math.round(Number(booking.totalPrice ?? 0) * 0.02).toLocaleString('vi-VN')} VND</strong>
+          </p>
+          <p className="text-xs text-[#5a6b85]">
+            Chỉ được trả sau khi bạn xác nhận cả bàn giao lẫn nhận lại, và hết 48 giờ khiếu nại. Bạn không thu hộ tiền thuê hay tiền cọc của khách.
+            Làm đủ checklist và có ảnh ở cả hai lượt thì thiệt hại sau đó không tính cho bạn.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card className="border-0 shadow-sm ring-1 ring-[#e2e8f3]">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-sm font-bold text-[#5a6b85]">
             <Package className="h-4 w-4" />GIAO NHẬN

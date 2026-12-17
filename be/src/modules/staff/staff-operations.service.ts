@@ -1,3 +1,5 @@
+import { addWorkingDays } from '../disputes/dispute-rules';
+import { readConfig } from '../system-config/read-config';
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
@@ -199,7 +201,12 @@ export class StaffOperationsService {
       ];
       await tx.booking.update({
         where: { id: bookingId },
-        data: { status: targetStatus, checkedOutAt: now, returnCondition: this.conditionText(dto) },
+        data: {
+          status: targetStatus, checkedOutAt: now, returnCondition: this.conditionText(dto),
+          // Cả hai lượt đều kiểm đủ checklist và có ảnh thì Staff đã làm đúng quy trình
+          staffProcedureOk: failed.length === 0 && !!dto.photoUrl && !!booking.contract?.checkInPhotos
+            && Array.isArray(booking.contract.checkInPhotos) && booking.contract.checkInPhotos.length > 0,
+        },
       });
       await tx.contract.upsert({
         where: { bookingId },
@@ -269,6 +276,7 @@ export class StaffOperationsService {
           reason: mediation.issue.slice(0, 500),
           description: [mediation.travelerStatement && `Traveler: ${mediation.travelerStatement}`, mediation.providerStatement && `Provider: ${mediation.providerStatement}`, dto.additionalNotes].filter(Boolean).join('\n\n') || null,
           requestedAmount: dto.requestedAmount,
+          slaDueAt: addWorkingDays(new Date(), (await readConfig(tx, ['dispute_sla_working_days'] as const)).dispute_sla_working_days),
         },
       });
       const updated = await tx.staffMediation.update({ where: { id }, data: { status: StaffMediationStatus.ESCALATED, escalatedDisputeId: dispute.id } });

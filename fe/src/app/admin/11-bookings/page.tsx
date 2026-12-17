@@ -7,7 +7,7 @@ import {
   AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight,
   Clock3, FileText, MapPin, Package, Phone, Search, Shield, Truck, User2, X,
 } from 'lucide-react';
-import { useAdminBookingDetail, useAdminBookingList, useAdminBookingStats } from '@/hooks/admin/use-admin-bookings';
+import { useAdminBookingDetail, useAdminBookingList, useAdminBookingStats, useDemoToolsEnabled, useRequireStaff, useSettleNow } from '@/hooks/admin/use-admin-bookings';
 import { PAYMENT_STATUS_LABEL, type AdminBookingRow, type PaymentStatus } from '@/types/admin';
 import { ContractDocument } from '@/components/contracts/ContractDocument';
 import { ExportPdfButton } from '@/components/contracts/ExportPdfButton';
@@ -230,6 +230,16 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 </p>
               )}
             </div>
+
+            {b.handoverMode && (
+              <div className="rounded-xl border border-[#e2e8f3] p-4">
+                <p className="mb-1 text-sm font-bold text-[#5a6b85] uppercase tracking-wide">Hình thức bàn giao</p>
+                <p className="text-sm font-semibold text-[#0f1729]">{b.handoverMode === 'SELF' ? 'Hai bên tự bàn giao' : 'Có nhân viên kiểm định'}</p>
+                {b.handoverReason && <p className="mt-0.5 text-xs text-[#5a6b85]">{b.handoverReason}</p>}
+                {b.handoverMode === 'SELF' && b.status === 'CONFIRMED' && !b.checkedInAt && <RequireStaffForm bookingId={b.id} />}
+                {b.canSettleNow && <SettleNowButton bookingId={b.id} />}
+              </div>
+            )}
 
             <OverdueActions booking={b} />
 
@@ -506,6 +516,44 @@ export default function AdminBookingsPage() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function SettleNowButton({ bookingId }: { bookingId: string }) {
+  const { data } = useDemoToolsEnabled();
+  const mutate = useSettleNow(bookingId);
+  if (!data?.enabled) return null;
+  return (
+    <div className="mt-3 rounded-lg border border-dashed border-amber-300 bg-amber-50 p-3">
+      <p className="text-xs text-amber-800">Hệ thống tự chuyển tiền cho Provider/Staff và hoàn cọc sau 48 giờ khiếu nại. Admin có thể chuyển ngay.</p>
+      <button
+        type="button" disabled={mutate.isPending || mutate.isSuccess} onClick={() => mutate.mutate()}
+        className="mt-2 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+      >
+        {mutate.isSuccess ? 'Đã chuyển tiền' : 'Chuyển tiền ngay'}
+      </button>
+      {mutate.error && <p className="mt-2 text-xs text-red-600">{mutate.error instanceof Error ? mutate.error.message : 'Không chuyển được.'}</p>}
+    </div>
+  );
+}
+
+function RequireStaffForm({ bookingId }: { bookingId: string }) {
+  const mutate = useRequireStaff(bookingId);
+  const [reason, setReason] = useState('');
+  return (
+    <div className="mt-3 space-y-2">
+      <input
+        value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Lý do bắt buộc kiểm định"
+        className="w-full rounded-lg border border-[#e2e8f3] px-3 py-2 text-sm"
+      />
+      <button
+        type="button" disabled={!reason.trim() || mutate.isPending} onClick={() => mutate.mutate(reason.trim())}
+        className="rounded-lg bg-[#0f1729] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+      >
+        Bắt buộc nhân viên kiểm định
+      </button>
+      {mutate.error && <p className="text-xs text-red-600">{mutate.error instanceof Error ? mutate.error.message : 'Không đổi được.'}</p>}
     </div>
   );
 }

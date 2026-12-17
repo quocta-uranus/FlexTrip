@@ -43,21 +43,21 @@ describe('ADMIN-04 disputes', () => {
     expect(res.body.handledBy).not.toBeNull();
   });
 
-  it('resolve with a penalty moves money from the traveler wallet to the provider wallet', async () => {
+  it('resolve with compensation deducts the security deposit; the part above it becomes a recorded debt', async () => {
     const { api, dispute, booking } = await setup(BookingStatus.DISPUTED);
     const listing = await h.prisma.listing.findUniqueOrThrow({ where: { id: booking.listingId } });
+    await h.prisma.payment.update({ where: { bookingId: booking.id }, data: { securityDepositPaid: 300000 } });
+    await h.prisma.booking.update({ where: { id: booking.id }, data: { securityDeposit: 300000, securityDepositStatus: 'HELD' } });
 
-    const noWallet = await api.post(`/admin/disputes/${dispute.id}/resolve`, { outcome: 'RESOLVED', resolution: 'Hư lều', penaltyAmount: 100000 });
-    expect(noWallet.body.code).toBe('INSUFFICIENT_WALLET_BALANCE');
-
-    await h.prisma.wallet.create({ data: { userId: booking.travelerId, availableBalance: 300000 } });
-    const ok = await api.post(`/admin/disputes/${dispute.id}/resolve`, { outcome: 'RESOLVED', resolution: 'Hư lều', penaltyAmount: 100000 });
+    const ok = await api.post(`/admin/disputes/${dispute.id}/resolve`, { outcome: 'RESOLVED', resolution: 'Hư lều', penaltyAmount: 500000 });
     expect(ok.status).toBe(201);
-    const traveler = await h.prisma.wallet.findUniqueOrThrow({ where: { userId: booking.travelerId } });
     const provider = await h.prisma.wallet.findUniqueOrThrow({ where: { userId: listing.providerId } });
-    expect(Number(traveler.availableBalance)).toBe(200000);
-    expect(Number(provider.availableBalance)).toBe(100000);
-    expect((await api.get(`/admin/disputes/${dispute.id}`)).body.penaltyAmount).toBe(100000);
+    expect(Number(provider.availableBalance)).toBe(300000);
+    const detail = (await api.get(`/admin/disputes/${dispute.id}`)).body;
+    expect(detail).toMatchObject({ deductedFromDeposit: 300000, excessAmount: 200000, excessStatus: 'OUTSTANDING' });
+    // No wallet of the traveler is touched for the excess
+    expect(await h.prisma.wallet.findUnique({ where: { userId: booking.travelerId } })).toBeNull();
+    expect((await api.patch(`/admin/disputes/${dispute.id}/excess`, { status: 'PAID' })).body.excessStatus).toBe('PAID');
   });
 
   it('resolve with refund credits the traveler wallet, sets booking REFUNDED and closes the dispute', async () => {

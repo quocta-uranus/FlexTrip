@@ -9,6 +9,7 @@ import { AvailabilityService } from '../availability/availability.service';
 import { BOOKING_QUEUE, BookingJob, REMINDER_DAYS_BEFORE } from '../booking/booking.constants';
 import { CreateModifyRequestDto, RespondModifyRequestDto } from './dto/modify-booking.dto';
 import { DEPOSIT_RATE, rentalDaysBetween } from '../booking/booking-price.util';
+import { computeSecurityDeposit } from '../booking/security-deposit.util';
 
 @Injectable()
 export class ModifyBookingService {
@@ -130,13 +131,17 @@ export class ModifyBookingService {
     // Lấy giá từ listing
     const listing = await this.prisma.listing.findUnique({
       where: { id: booking.listingId },
-      select: { price: true },
+      select: { price: true, marketValue: true },
     });
     if (!listing) throw new NotFoundException('Listing không tồn tại');
 
     const unitPrice = listing.price.toNumber();
     const totalPrice = unitPrice * newQty * rentalDays;
     const depositAmount = totalPrice * DEPOSIT_RATE;
+    // Cọc đã thu (HELD) không đổi giữa chừng; chỉ đơn chưa thu cọc mới tính lại theo số lượng mới
+    const securityDeposit = booking.securityDepositStatus === 'NONE'
+      ? await computeSecurityDeposit(this.prisma, { marketValue: listing.marketValue?.toNumber() ?? null, unitPrice, quantity: newQty })
+      : undefined;
 
     // Cập nhật request + booking trong 1 transaction có lock Listing
     await this.prisma.$transaction(async (tx) => {
@@ -163,7 +168,7 @@ export class ModifyBookingService {
       });
       await tx.booking.update({
         where: { id: booking.id },
-        data: { startDate: newStartDate, endDate: newEndDate, quantity: newQty, totalPrice, depositAmount },
+        data: { startDate: newStartDate, endDate: newEndDate, quantity: newQty, totalPrice, depositAmount, ...(securityDeposit !== undefined ? { securityDeposit } : {}) },
       });
     });
 
@@ -220,7 +225,7 @@ export class ModifyBookingService {
       include: {
         booking: {
           select: {
-            id: true, travelerId: true, status: true, quantity: true,
+            id: true, travelerId: true, status: true, quantity: true, securityDepositStatus: true,
             listingId: true, startDate: true, endDate: true,
             listing: { select: { providerId: true } },
           },

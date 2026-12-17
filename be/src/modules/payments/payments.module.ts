@@ -38,6 +38,6 @@ import { BOOKING_QUEUE } from '../booking/booking.constants';
     PayOsGateway,
     PaymentAiService,
   ],
-  exports: [PaymentsService, WalletService, EscrowService, RefundService],
+  exports: [PaymentsService, WalletService, EscrowService, RefundService, CommissionService],
 })
 export class PaymentsModule {}

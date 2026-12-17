@@ -4,7 +4,7 @@ import { Job } from 'bullmq';
 import { CommissionService } from './commission.service';
 import { RefundService } from './refund.service';
 import { PAYMENT_QUEUE, PaymentJob } from './constants';
-import { CancelledBy, BookingStatus, NotificationType, Prisma } from '@prisma/client';
+import { CancelledBy, BookingStatus, DisputeStatus, LedgerStatus, NotificationType, Prisma, SecurityDepositStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 
 interface CommissionJobData { bookingId: string; }
@@ -35,14 +35,60 @@ export class PaymentProcessor extends WorkerHost {
       case PaymentJob.PAYOUT_REMINDER:
         await this.handlePayoutReminder();
         break;
+      case PaymentJob.SETTLE_SWEEP:
+        await this.handleSettleSweep();
+        break;
       default:
         this.logger.warn(`Unknown payment job: ${job.name}`);
     }
   }
 
+  // Chia tiền cho Provider/Staff và hoàn cọc chỉ khi hết cửa sổ khiếu nại mà không còn tranh chấp mở
   private async handleCommissionSplit({ bookingId }: CommissionJobData) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: {
+        status: true, claimDeadlineAt: true,
+        disputes: { where: { status: { notIn: [DisputeStatus.RESOLVED, DisputeStatus.REJECTED] } }, select: { id: true }, take: 1 },
+      },
+    });
+    if (!booking || booking.status !== BookingStatus.COMPLETED) {
+      this.logger.log(`Skip settlement for ${bookingId}: booking is not COMPLETED`);
+      return;
+    }
+    if (booking.disputes.length > 0) {
+      this.logger.log(`Skip settlement for ${bookingId}: dispute still open`);
+      return;
+    }
+    if (booking.claimDeadlineAt && booking.claimDeadlineAt.getTime() > Date.now() + 60_000) {
+      this.logger.log(`Skip settlement for ${bookingId}: claim window still open`);
+      return;
+    }
     this.logger.log(`Splitting commission for booking ${bookingId}`);
     await this.commission.split(bookingId);
+    await this.refund.releaseSecurityDeposit(bookingId);
+  }
+
+  private async handleSettleSweep() {
+    const due = await this.prisma.booking.findMany({
+      where: {
+        status: BookingStatus.COMPLETED,
+        claimDeadlineAt: { lte: new Date() },
+        OR: [
+          { securityDepositStatus: SecurityDepositStatus.HELD },
+          { payment: { commissionLedger: { is: null } } },
+          { payment: { commissionLedger: { status: { not: LedgerStatus.SETTLED } } } },
+        ],
+      },
+      select: { id: true },
+      take: 100,
+    });
+    for (const { id } of due) {
+      await this.handleCommissionSplit({ bookingId: id }).catch((e: unknown) =>
+        this.logger.error(`Settle sweep failed for ${id}: ${String(e)}`),
+      );
+    }
+    if (due.length) this.logger.log(`Settle sweep: ${due.length} booking(s)`);
   }
 
   private async handleAutoRefund({ bookingId, cancelledBy, bookingStatus }: RefundJobData) {

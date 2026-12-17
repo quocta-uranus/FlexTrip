@@ -47,6 +47,14 @@ export interface Booking {
   endDate: string;
   totalPrice: number;
   depositAmount?: number;
+  // Cọc bảo đảm tính theo giá trị thiết bị, tách khỏi khoản trả trước 30% tiền thuê
+  securityDeposit?: number | string;
+  inspectionFee?: number | string;
+  disruptionStatus?: 'NONE' | 'AFFECTED' | 'SWAPPED' | 'REFUNDED' | 'VOUCHERED';
+  staffProcedureOk?: boolean | null;
+  securityDepositStatus?: 'NONE' | 'HELD' | 'RELEASED' | 'PARTIALLY_DEDUCTED' | 'FORFEITED';
+  securityDepositDeducted?: number | string;
+  claimDeadlineAt?: string | null;
   discountAmount?: number;
   quantity: number;
   deliveryMethod?: DeliveryMethod | null;
@@ -57,6 +65,9 @@ export interface Booking {
   cancelledAt?: string | null;
   holdExpiresAt?: string | null;
   checkedInAt?: string | null;
+  handoverMode?: 'SELF' | 'STAFF' | null;
+  handoverReason?: string | null;
+  handoverSubmittedAt?: string | null;
   checkedOutAt?: string | null;
   handoverCondition?: string | null;
   returnCondition?: string | null;

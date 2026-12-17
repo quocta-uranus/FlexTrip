@@ -1,10 +1,11 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { BookingStatus, NotificationType } from '@prisma/client';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BOOKING_QUEUE, BookingJob } from './booking.constants';
 import { daysPast, overdueWhere } from './overdue.util';
+import { DisruptionService } from './disruption.service';
 
 // Days overdue from which admins are asked to act
 export const HANDOVER_ADMIN_DAYS = 2;
@@ -17,6 +18,7 @@ export class OverdueService implements OnApplicationBootstrap {
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue(BOOKING_QUEUE) private readonly queue: Queue,
+    @Optional() private readonly disruption?: DisruptionService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -32,7 +34,7 @@ export class OverdueService implements OnApplicationBootstrap {
     const bookings = await this.prisma.booking.findMany({
       where: overdueWhere(now),
       select: {
-        id: true, status: true, startDate: true, endDate: true, travelerId: true, assignedStaffId: true,
+        id: true, status: true, listingId: true, startDate: true, endDate: true, travelerId: true, assignedStaffId: true,
         listing: { select: { title: true, providerId: true } },
       },
     });
@@ -49,6 +51,8 @@ export class OverdueService implements OnApplicationBootstrap {
       const days = daysPast(handover ? b.startDate : b.endDate, now);
       const parties = [b.travelerId, b.listing.providerId, ...(b.assignedStaffId ? [b.assignedStaffId] : [])];
       const title = b.listing.title;
+      // Đơn kế tiếp của cùng thiết bị cần biết sớm để chọn phương án
+      if (!handover) await this.disruption?.detect({ id: b.id, listingId: b.listingId, endDate: b.endDate }, now);
 
       await this.notifyOnce(
         b.id,

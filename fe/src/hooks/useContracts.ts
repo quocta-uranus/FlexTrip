@@ -64,3 +64,15 @@ export function useCheckout() {
     },
   });
 }
+
+export function useAcknowledgeHandover() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ bookingId, ...payload }: { bookingId: string; matches: boolean; note?: string; photos?: string[] }) =>
+      contractsApi.acknowledgeHandover(bookingId, payload),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['booking', v.bookingId] });
+      qc.invalidateQueries({ queryKey: ['disputes', v.bookingId] });
+    },
+  });
+}

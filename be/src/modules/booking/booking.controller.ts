@@ -8,8 +8,9 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { DenyRoles } from '../../common/decorators/deny-roles.decorator';
 import { BookingService } from './booking.service';
+import { DisruptionService } from './disruption.service';
 import {
-  CancelBookingDto, ConfirmPaymentDto, CreateBookingDto,
+  CancelBookingDto, ChooseDisruptionDto, ConfirmPaymentDto, CreateBookingDto,
   DeclineBookingDto, ListBookingsQueryDto,
 } from './dto/booking.dto';
 
@@ -20,7 +21,10 @@ import {
 @DenyRoles(Role.ADMIN)
 @Controller('bookings')
 export class BookingController {
-  constructor(private readonly svc: BookingService) {}
+  constructor(
+    private readonly svc: BookingService,
+    private readonly disruption: DisruptionService,
+  ) {}
 
   // ─── Traveler ─────────────────────────────────────────────────────────────
 
@@ -55,6 +59,19 @@ export class BookingController {
   @ApiOperation({ summary: 'BOOK-06: Chi tiết booking' })
   findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
     return this.svc.findOne(id, req.authUserId);
+  }
+
+  @Get(':id/disruption')
+  @ApiOperation({ summary: 'OVD-07: Phương án khi thiết bị đang được trả muộn' })
+  disruptionOptions(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.disruption.options(id, req.authUserId);
+  }
+
+  @Post(':id/disruption')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'OVD-08: Chọn đổi thiết bị, hoàn 100% hoặc nhận voucher' })
+  chooseDisruption(@Param('id') id: string, @Body() dto: ChooseDisruptionDto, @Req() req: AuthenticatedRequest) {
+    return this.disruption.choose(id, req.authUserId, dto.choice);
   }
 
   @Post(':id/cancel')

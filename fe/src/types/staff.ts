@@ -61,6 +61,9 @@ export interface StaffBooking {
   handoverCondition?: string | null;
   returnCondition?: string | null;
   disputes?: { id: string }[];
+  inspectionFee?: number | string;
+  totalPrice?: number | string;
+  staffProcedureOk?: boolean | null;
   listing: {
     id: string;
     title: string;

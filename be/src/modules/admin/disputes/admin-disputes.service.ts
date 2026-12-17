@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { BookingStatus, ContractStatus, DisputeStatus, Prisma, WalletTxType } from '@prisma/client';
+import { BookingStatus, ContractStatus, DisputeStatus, ExcessStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { PaymentsService } from '../../payments/payments.service';
@@ -8,12 +8,12 @@ import { paginate, skipTake } from '../../../common/dto/pagination.dto';
 import { toNumber } from '../../../common/money.util';
 import { loadPresentedContract } from '../../contracts/contracts.present';
 import { suggestLateFee } from '../../booking/late-fee.util';
+import { suggestResolution } from '../../disputes/dispute-rules';
 import { RequestContext } from '../../../common/request-context';
 import {
-  ListDisputesQueryDto, ResolveDisputeDto, UpdateDisputePriorityDto, UpdateDisputeStatusDto,
+  ListDisputesQueryDto, ResolveDisputeDto, UpdateDisputeExcessDto, UpdateDisputePriorityDto, UpdateDisputeStatusDto,
 } from './dto/admin-disputes.dto';
 
-const PENALTY_REF_TYPE = 'dispute-penalty';
 const CLOSED: DisputeStatus[] = [DisputeStatus.RESOLVED, DisputeStatus.REJECTED];
 const REFUNDABLE: BookingStatus[] = [
   BookingStatus.PENDING_APPROVAL, BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS,
@@ -96,22 +96,18 @@ export class AdminDisputesService {
         ...PARTIES,
         openedBy: { select: { id: true, name: true } },
         handledBy: { select: { id: true, name: true } },
+        submissions: { orderBy: { createdAt: 'asc' }, include: { user: { select: { id: true, name: true } } } },
       },
     });
     if (!d) throw new NotFoundException({ code: 'DISPUTE_NOT_FOUND', message: 'Không tìm thấy tranh chấp.' });
     const booking = await this.prisma.booking.findUniqueOrThrow({
       where: { id: d.bookingId },
       include: {
-        listing: { select: { id: true, title: true, location: true, provider: { select: { name: true } } } },
+        listing: { select: { id: true, title: true, location: true, marketValue: true, provider: { select: { name: true } } } },
         traveler: { select: { name: true } },
         payment: true,
         contract: { select: { status: true, terms: true, penaltyRules: true, productConditionNote: true, travelerSignedAt: true, providerSignedAt: true, checkInPhotos: true, checkOutPhotos: true } },
       },
-    });
-    // The penalty has no column of its own, so it is read back from the wallet debit it created
-    const penaltyTx = await this.prisma.walletTransaction.findFirst({
-      where: { refType: PENALTY_REF_TYPE, refId: id, type: WalletTxType.DEBIT },
-      select: { amount: true },
     });
     const history = await this.prisma.auditLog.findMany({
       where: { entityType: 'Dispute', entityId: id },
@@ -121,7 +117,7 @@ export class AdminDisputesService {
     const presentedContract = booking.contract ? await loadPresentedContract(this.prisma, d.bookingId) : null;
     return {
       ...toItem(d),
-      description: d.description, resolution: d.resolution, penaltyAmount: toNumber(penaltyTx?.amount ?? null),
+      description: d.description, resolution: d.resolution, penaltyAmount: toNumber(d.deductedFromDeposit),
       openedBy: d.openedBy, handledBy: d.handledBy, resolvedAt: d.resolvedAt,
       booking: {
         id: booking.id, status: booking.status, startDate: booking.startDate, endDate: booking.endDate,
@@ -138,6 +134,29 @@ export class AdminDisputesService {
       contract: presentedContract ? { ...booking.contract, ...presentedContract } : booking.contract,
       history,
       lateFee: suggestLateFee(booking),
+      scenario: d.scenario, respondByAt: d.respondByAt, slaDueAt: d.slaDueAt,
+      deductedFromDeposit: toNumber(d.deductedFromDeposit), excessAmount: toNumber(d.excessAmount), excessStatus: d.excessStatus,
+      // Admin xem khi Staff bị nêu tên trong tranh chấp: true = đã làm đủ quy trình, thiệt hại không quy cho Staff
+      staffProcedureOk: booking.staffProcedureOk ?? null,
+      hasStaff: !!booking.assignedStaffId,
+      securityDeposit: {
+        status: booking.securityDepositStatus, held: toNumber(booking.payment?.securityDepositPaid ?? null),
+        deducted: toNumber(booking.securityDepositDeducted),
+      },
+      submissions: d.submissions.map((x) => ({
+        id: x.id, side: x.side, authorName: x.user.name, statement: x.statement, photoUrls: x.photoUrls,
+        amount: toNumber(x.amount), agrees: x.agrees, createdAt: x.createdAt,
+      })),
+      suggestion: d.scenario
+        ? suggestResolution({
+            scenario: d.scenario, requestedAmount: toNumber(d.requestedAmount), marketValue: toNumber(booking.listing.marketValue),
+            lateFee: suggestLateFee(booking)?.amount ?? null,
+            advanceAmount: toNumber(booking.depositAmount) ?? 0,
+            rentalPaid: booking.payment?.rentalPaidAt ? toNumber(booking.payment.rentalAmount) ?? 0 : 0,
+            securityHeld: toNumber(booking.payment?.securityDepositPaid ?? null) ?? 0,
+            securityDeducted: toNumber(booking.securityDepositDeducted) ?? 0,
+          })
+        : null,
     };
   }
 
@@ -190,42 +209,18 @@ export class AdminDisputesService {
     });
   }
 
-  /**
-   * Moves a damage penalty from the traveler's wallet to the provider's. It runs after any refund in the same
-   * transaction, so a refund can fund the penalty. The conditional update keeps the balance from going negative.
-   */
-  private async chargePenalty(
-    tx: Prisma.TransactionClient, disputeId: string, travelerId: string,
-    { providerId, title }: { providerId: string; title: string }, amount: number,
-  ) {
-    const debited = await tx.wallet.updateMany({
-      where: { userId: travelerId, availableBalance: { gte: amount } },
-      data: { availableBalance: { decrement: amount } },
-    });
-    if (debited.count === 0)
-      throw new BadRequestException({
-        code: 'INSUFFICIENT_WALLET_BALANCE',
-        message: 'Ví của traveler không đủ số dư để thu khoản phạt này.',
+  async setExcess(id: string, dto: UpdateDisputeExcessDto, ctx: RequestContext) {
+    return this.prisma.$transaction(async (tx) => {
+      const d = await tx.dispute.findUnique({ where: { id }, select: { excessAmount: true, excessStatus: true } });
+      if (!d) throw new NotFoundException({ code: 'DISPUTE_NOT_FOUND', message: 'Không tìm thấy tranh chấp.' });
+      if (d.excessStatus !== ExcessStatus.OUTSTANDING)
+        throw new ConflictException({ code: 'NO_OUTSTANDING_EXCESS', message: 'Tranh chấp này không có công nợ cần xử lý.' });
+      const updated = await tx.dispute.update({ where: { id }, data: { excessStatus: dto.status } });
+      await this.audit.log(tx, ctx, {
+        action: 'DISPUTE_EXCESS_UPDATED', entityType: 'Dispute', entityId: id,
+        before: { excessStatus: d.excessStatus }, after: { excessStatus: updated.excessStatus, note: dto.note ?? null },
       });
-
-    const traveler = await tx.wallet.findUniqueOrThrow({ where: { userId: travelerId } });
-    await tx.walletTransaction.create({
-      data: {
-        walletId: traveler.walletId, type: WalletTxType.DEBIT, amount, balanceAfter: traveler.availableBalance,
-        refType: PENALTY_REF_TYPE, refId: disputeId, note: `Bồi thường thiệt hại do tranh chấp đơn thuê “${title}”`,
-      },
-    });
-
-    const provider = await tx.wallet.upsert({
-      where: { userId: providerId },
-      create: { userId: providerId, availableBalance: amount },
-      update: { availableBalance: { increment: amount } },
-    });
-    await tx.walletTransaction.create({
-      data: {
-        walletId: provider.walletId, type: WalletTxType.CREDIT, amount, balanceAfter: provider.availableBalance,
-        refType: PENALTY_REF_TYPE, refId: disputeId, note: `Nhận bồi thường thiệt hại do tranh chấp đơn thuê “${title}”`,
-      },
+      return { id, excessStatus: updated.excessStatus };
     });
   }
 
@@ -247,11 +242,14 @@ export class AdminDisputesService {
         await this.refunds.refundDispute(tx, d.booking.id, refund, `Hoàn tiền do tranh chấp đơn thuê “${d.booking.listing.title}”`);
       }
 
+      // Bồi thường lấy từ cọc bảo đảm; phần vượt cọc không thu hộ qua ví mà ghi thành công nợ có hồ sơ
       const penalty = dto.penaltyAmount;
+      let deducted = 0;
+      let excess = 0;
       if (penalty !== undefined) {
         if (dto.outcome === 'REJECTED')
-          throw new BadRequestException({ code: 'INVALID_PENALTY_AMOUNT', message: 'Chỉ phạt traveler khi chấp nhận tranh chấp.' });
-        await this.chargePenalty(tx, id, d.booking.travelerId, d.booking.listing, penalty);
+          throw new BadRequestException({ code: 'INVALID_PENALTY_AMOUNT', message: 'Chỉ bồi thường khi chấp nhận tranh chấp.' });
+        ({ deducted, excess } = await this.refunds.deductSecurityDeposit(tx, d.booking.id, penalty, id));
       }
 
       // Money moves now, so a refund goes straight to REFUNDED instead of waiting in REFUNDING.
@@ -263,6 +261,9 @@ export class AdminDisputesService {
           : d.booking.checkedInAt ? BookingStatus.IN_PROGRESS : BookingStatus.CONFIRMED;
         if (nextStatus === BookingStatus.COMPLETED) completedBookingId = d.booking.id;
       }
+      // Đơn đã hoàn tiền thì không còn bước chia tiền sau cửa sổ khiếu nại, nên cọc phải được trả lại ngay tại đây
+      if (nextStatus === BookingStatus.REFUNDED)
+        await this.refunds.settleSecurityDeposit(tx, d.booking.id, 'Hoàn cọc bảo đảm đơn thuê');
       if (nextStatus !== d.booking.status) {
         await tx.booking.update({ where: { id: d.booking.id }, data: { status: nextStatus } });
         if (d.booking.status === BookingStatus.DISPUTED) {
@@ -279,6 +280,9 @@ export class AdminDisputesService {
           refundAmount: refund !== undefined ? new Prisma.Decimal(refund) : null,
           resolvedAt: new Date(),
           handledById: d.handledById ?? ctx.actorId,
+          deductedFromDeposit: new Prisma.Decimal(deducted),
+          excessAmount: new Prisma.Decimal(excess),
+          excessStatus: excess > 0 ? ExcessStatus.OUTSTANDING : ExcessStatus.NONE,
         },
       });
       await this.audit.log(tx, ctx, {
@@ -287,13 +291,13 @@ export class AdminDisputesService {
         before: { status: d.status, bookingStatus: d.booking.status },
         after: {
           status: updated.status, resolution: updated.resolution, refundAmount: refund ?? null,
-          penaltyAmount: penalty ?? null, bookingStatus: nextStatus,
+          penaltyAmount: penalty ?? null, deductedFromDeposit: deducted, excessAmount: excess, bookingStatus: nextStatus,
         },
       });
       return { id, status: updated.status, refundAmount: toNumber(updated.refundAmount), resolvedAt: updated.resolvedAt };
     });
     // Queued after commit so the worker sees the COMPLETED booking and the recorded refund
-    if (completedBookingId) await this.payments.onBookingCompleted(completedBookingId);
+    if (completedBookingId) await this.payments.onBookingCompleted(completedBookingId, { immediate: true });
     return result;
   }
 }
