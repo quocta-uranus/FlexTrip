@@ -6,7 +6,7 @@ import { Queue } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import {
   BookingStatus, CancelledBy, PaymentGateway, PaymentStatus, Prisma, RefundReason, RefundStatus,
-  WalletTxType, TopupStatus,
+  SecurityDepositStatus, WalletTxType, TopupStatus,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WalletService } from './wallet.service';
@@ -22,6 +22,7 @@ import { VouchersService } from '../vouchers/vouchers.service';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { ReferralsService } from '../referrals/referrals.service';
 import { rentalDaysBetween } from '../booking/booking-price.util';
+import { readConfig } from '../system-config/read-config';
 
 @Injectable()
 export class PaymentsService implements OnApplicationBootstrap {
@@ -50,6 +51,12 @@ export class PaymentsService implements OnApplicationBootstrap {
       { name: PaymentJob.PAYOUT_REMINDER, data: {}, opts: { removeOnComplete: true } },
     );
     this.logger.log('Payout reminder job scheduled (every Monday 09:00)');
+    // Lưới an toàn: job chia tiền có delay có thể mất khi Redis khởi động lại, nên quét lại mỗi giờ
+    await this.paymentQueue.upsertJobScheduler(
+      'settle-sweep-hourly',
+      { pattern: '0 * * * *' },
+      { name: PaymentJob.SETTLE_SWEEP, data: {}, opts: { removeOnComplete: true } },
+    );
   }
 
   // ─── PAY-01: Initiate payment for a booking ───────────────────────────────
@@ -450,36 +457,63 @@ export class PaymentsService implements OnApplicationBootstrap {
     }
 
     const rentalAmount = Number(payment.rentalAmount);
+    // Cọc bảo đảm thu cùng lần với tiền thuê còn lại, để khách chỉ phải trả một lần
+    const securityDeposit = Number(booking.securityDeposit);
+    const inspectionFee = Number(booking.inspectionFee);
+    const due = rentalAmount + securityDeposit + inspectionFee;
 
-    // Voucher có thể giảm hết phần tiền thuê: không còn gì để thu qua cổng/ví
-    if (rentalAmount <= 0) {
+    // Voucher có thể giảm hết phần tiền thuê; nếu cũng không có cọc thì không còn gì để thu qua cổng/ví
+    if (due <= 0) {
       await this.markRentalPaid(payment.id, bookingId, PaymentGateway.WALLET, null, null);
       return { gateway: PaymentGateway.WALLET, status: 'PAID' };
     }
 
     if (dto.gateway === PaymentGateway.WALLET) {
       const balance = await this.walletSvc.getBalance(travelerId);
-      if (balance.availableBalance < rentalAmount) throw new BadRequestException('Số dư ví không đủ');
+      if (balance.availableBalance < due) throw new BadRequestException('Số dư ví không đủ');
 
       await this.prisma.$transaction(async (tx) => {
         const wallet = await tx.wallet.findUnique({ where: { userId: travelerId } });
         if (!wallet) throw new BadRequestException('Không tìm thấy ví');
         await tx.wallet.update({
           where: { userId: travelerId },
-          data: { availableBalance: { decrement: rentalAmount } },
+          data: { availableBalance: { decrement: due } },
         });
-        await tx.walletTransaction.create({
-          data: {
-            walletId: wallet.walletId,
-            type: WalletTxType.DEBIT,
-            amount: rentalAmount,
-            refType: 'payment',
-            refId: payment.id,
-            note: `Thanh toán tiền thuê đơn “${booking.listing.title}”`,
-          },
-        });
-        // Tiền thuê nằm trong escrow tới khi booking COMPLETED
-        await this.escrowSvc.credit(rentalAmount, tx);
+        if (rentalAmount > 0)
+          await tx.walletTransaction.create({
+            data: {
+              walletId: wallet.walletId,
+              type: WalletTxType.DEBIT,
+              amount: rentalAmount,
+              refType: 'payment',
+              refId: payment.id,
+              note: `Thanh toán tiền thuê đơn “${booking.listing.title}”`,
+            },
+          });
+        if (securityDeposit > 0)
+          await tx.walletTransaction.create({
+            data: {
+              walletId: wallet.walletId,
+              type: WalletTxType.DEBIT,
+              amount: securityDeposit,
+              refType: 'security-deposit',
+              refId: payment.id,
+              note: `Cọc bảo đảm đơn “${booking.listing.title}” (hoàn lại nếu không có khiếu nại)`,
+            },
+          });
+        if (inspectionFee > 0)
+          await tx.walletTransaction.create({
+            data: {
+              walletId: wallet.walletId,
+              type: WalletTxType.DEBIT,
+              amount: inspectionFee,
+              refType: 'inspection-fee',
+              refId: payment.id,
+              note: `Phí kiểm định đơn “${booking.listing.title}”`,
+            },
+          });
+        // Tiền thuê và cọc đều nằm trong escrow: tiền thuê tới khi chia, cọc tới khi hoàn hoặc bồi thường
+        await this.escrowSvc.credit(due, tx);
       });
       await this.markRentalPaid(payment.id, bookingId, PaymentGateway.WALLET, null, null);
       return { gateway: PaymentGateway.WALLET, status: 'PAID' };
@@ -490,7 +524,7 @@ export class PaymentsService implements OnApplicationBootstrap {
       const cancelUrl = dto.cancelUrl ?? this.config.get<string>('PAYOS_CANCEL_URL') ?? 'http://localhost:3000/payment/cancel';
       const result = await this.payos.initiate({
         orderCode: `FR${Date.now().toString(36).toUpperCase()}`,
-        amount: rentalAmount,
+        amount: due,
         description: `FT ${bookingId.slice(-8)} thue`,
         returnUrl,
         cancelUrl,
@@ -552,24 +586,28 @@ export class PaymentsService implements OnApplicationBootstrap {
     transactionId: string | null,
     response: unknown,
   ) {
+    const current = await this.prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { status: true, securityDeposit: true, inspectionFee: true },
+    });
+    const securityDeposit = Number(current.securityDeposit);
+    const inspectionFee = Number(current.inspectionFee);
     const claim = {
       where: { id: paymentId, rentalPaidAt: null },
       data: {
         rentalPaidAt: new Date(),
         rentalGateway: gateway,
         rentalTransId: transactionId,
+        securityDepositPaid: securityDeposit,
+        inspectionFeePaid: inspectionFee,
         ...(response ? { gatewayResponse: response as object } : {}),
       },
     };
-    const current = await this.prisma.booking.findUniqueOrThrow({
-      where: { id: bookingId },
-      select: { status: true },
-    });
     if (current.status === BookingStatus.CANCELLED || current.status === BookingStatus.REFUNDED) {
       await this.prisma.$transaction(async (tx) => {
         if ((await tx.payment.updateMany(claim)).count === 0) return;
         const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, select: { rentalAmount: true } });
-        const amount = Number(payment.rentalAmount);
+        const amount = Number(payment.rentalAmount) + securityDeposit + inspectionFee;
         // A wallet payment was already moved into escrow, so take it back out
         if (gateway === PaymentGateway.WALLET && amount > 0) await this.escrowSvc.debit(amount, tx);
         await this.refundLatePayment(tx, paymentId, bookingId, amount);
@@ -585,7 +623,10 @@ export class PaymentsService implements OnApplicationBootstrap {
 
     const booking = await this.prisma.booking.update({
       where: { id: bookingId },
-      data: { balanceDueAt: null },
+      data: {
+        balanceDueAt: null,
+        ...(securityDeposit > 0 ? { securityDepositStatus: SecurityDepositStatus.HELD } : {}),
+      },
       select: { listing: { select: { providerId: true, title: true } } },
     });
     await this.bookingQueue.remove(`balance-${bookingId}`).catch(() => null);
@@ -602,18 +643,41 @@ export class PaymentsService implements OnApplicationBootstrap {
 
   /** Provider duyệt đơn mà voucher đã giảm hết tiền thuê: không còn bước trả nốt nên chốt thanh toán ở đây. */
   async settleDiscountedRental(bookingId: string) {
-    const payment = await this.prisma.payment.findUnique({ where: { bookingId } });
-    if (!payment || payment.rentalPaidAt || Number(payment.rentalAmount) > 0) return;
+    const payment = await this.prisma.payment.findUnique({ where: { bookingId }, include: { booking: { select: { securityDeposit: true, inspectionFee: true } } } });
+    // Còn cọc bảo đảm phải thu thì vẫn cần khách trả ở bước pay-rental
+    if (!payment || payment.rentalPaidAt || Number(payment.rentalAmount) > 0 || Number(payment.booking.securityDeposit) > 0 || Number(payment.booking.inspectionFee) > 0) return;
     await this.markRentalPaid(payment.id, bookingId, PaymentGateway.WALLET, null, null);
   }
 
   // ─── Called by BookingService when booking transitions to COMPLETED ───────
 
-  async onBookingCompleted(bookingId: string) {
+  /**
+   * `immediate`: tranh chấp vừa được giải quyết nên không còn lý do chờ hết cửa sổ khiếu nại.
+   * Mặc định tiền chỉ chia và cọc chỉ hoàn sau `claim_window_hours` kể từ lúc trả đồ.
+   */
+  async onBookingCompleted(bookingId: string, opts: { immediate?: boolean } = {}) {
     // Mọi đường chuyển COMPLETED đều đi qua đây nên cộng điểm ở đây; idempotent theo booking
     await this.loyaltySvc.earnForBookingSafe(bookingId);
     await this.referralsSvc.onBookingCompletedSafe(bookingId);
+
+    const booking = await this.prisma.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { claimDeadlineAt: true, checkedOutAt: true },
+    });
+    const { claim_window_hours } = await readConfig(this.prisma, ['claim_window_hours'] as const);
+    let deadline = booking.claimDeadlineAt;
+    if (!deadline) {
+      deadline = new Date((booking.checkedOutAt ?? new Date()).getTime() + claim_window_hours * 3_600_000);
+      await this.prisma.booking.update({ where: { id: bookingId }, data: { claimDeadlineAt: deadline } });
+    }
+    const delay = opts.immediate ? 0 : Math.max(0, deadline.getTime() - Date.now());
+
+    // Thay job cũ (nếu có) để lần gọi sau với `immediate` thắng lần chờ hết hạn
+    const jobId = `commission-split-${bookingId}`;
+    await (await this.paymentQueue.getJob(jobId))?.remove().catch(() => null);
     await this.paymentQueue.add(PaymentJob.COMMISSION_SPLIT, { bookingId }, {
+      jobId,
+      delay,
       removeOnComplete: true,
       attempts: 3,
       backoff: { type: 'exponential', delay: 5000 },

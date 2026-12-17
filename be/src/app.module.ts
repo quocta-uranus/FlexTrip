@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
+import { DevToolsModule } from './modules/dev-tools/dev-tools.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -16,6 +17,7 @@ import { ProviderApplicationsModule } from './modules/provider-applications/prov
 import { ListingsModule } from './modules/listings/listings.module';
 import { AvailabilityModule } from './modules/availability/availability.module';
 import { BookingModule } from './modules/booking/booking.module';
+import { DisputesModule } from './modules/disputes/disputes.module';
 import { CartModule } from './modules/cart/cart.module';
 import { ModifyBookingModule } from './modules/modify-booking/modify-booking.module';
 import { AiChatModule } from './modules/ai-chat/ai-chat.module';
@@ -64,6 +66,7 @@ import { ProviderIncentivesModule } from './modules/provider-incentives/provider
     ListingsModule,
     AvailabilityModule,
     BookingModule,
+    DisputesModule,
     CartModule,
     ModifyBookingModule,
     AiChatModule,
@@ -86,6 +89,7 @@ import { ProviderIncentivesModule } from './modules/provider-incentives/provider
     LoyaltyModule,
     ReferralsHttpModule,
     ProviderIncentivesModule,
+    DevToolsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

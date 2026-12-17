@@ -44,3 +44,11 @@ export function useResolveDispute() {
     onSuccess: invalidate,
   });
 }
+
+export function useSetDisputeExcess() {
+  const invalidate = useInvalidateDisputes();
+  return useMutation({
+    mutationFn: ({ id, status, note }: { id: string; status: 'PAID' | 'WAIVED'; note?: string }) => adminApi.disputes.setExcess(id, status, note),
+    onSuccess: invalidate,
+  });
+}

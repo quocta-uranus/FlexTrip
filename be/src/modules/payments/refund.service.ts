@@ -1,14 +1,165 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
-  CancelledBy, BookingStatus, PaymentGateway, PaymentStatus, Prisma, RefundReason, RefundStatus, WalletTxType,
+  CancelledBy, BookingStatus, PaymentGateway, PaymentStatus, Prisma, RefundReason, RefundStatus,
+  SecurityDepositStatus, WalletTxType,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EscrowService } from './escrow.service';
 
 @Injectable()
 export class RefundService {
   private readonly logger = new Logger(RefundService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly escrow: EscrowService,
+  ) {}
+
+  /**
+   * Trả phần cọc bảo đảm còn lại về ví traveler. Chỉ chạy khi cọc đang HELD, nên gọi lại không hoàn hai lần.
+   * Cọc nằm ngoài totalAmount nên không đụng `refundedAmount` (hoa hồng tính trên totalAmount − refundedAmount).
+   */
+  async settleSecurityDeposit(tx: Prisma.TransactionClient, bookingId: string, why: string): Promise<number> {
+    const booking = await tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: {
+        travelerId: true, securityDepositStatus: true, securityDepositDeducted: true,
+        listing: { select: { title: true } },
+        payment: { select: { id: true, rentalGateway: true, securityDepositPaid: true } },
+      },
+    });
+    const payment = booking.payment;
+    if (booking.securityDepositStatus !== SecurityDepositStatus.HELD || !payment) return 0;
+
+    const deducted = Number(booking.securityDepositDeducted);
+    const refund = Math.max(0, Number(payment.securityDepositPaid) - deducted);
+    const finalStatus =
+      deducted <= 0 ? SecurityDepositStatus.RELEASED
+        : refund <= 0 ? SecurityDepositStatus.FORFEITED : SecurityDepositStatus.PARTIALLY_DEDUCTED;
+
+    const claimed = await tx.booking.updateMany({
+      where: { id: bookingId, securityDepositStatus: SecurityDepositStatus.HELD },
+      data: { securityDepositStatus: finalStatus },
+    });
+    if (claimed.count === 0 || refund <= 0) return 0;
+
+    const note = `${why} “${booking.listing.title}”`;
+    const wallet = await tx.wallet.upsert({
+      where: { userId: booking.travelerId },
+      create: { userId: booking.travelerId, availableBalance: refund },
+      update: { availableBalance: { increment: refund } },
+    });
+    await tx.walletTransaction.create({
+      data: {
+        walletId: wallet.walletId, type: WalletTxType.REFUND, amount: refund,
+        balanceAfter: wallet.availableBalance, refType: 'security-deposit', refId: bookingId, note,
+      },
+    });
+    await tx.refundRecord.create({
+      data: {
+        paymentId: payment.id, amount: refund, reason: RefundReason.SYSTEM,
+        status: RefundStatus.PROCESSED, note, processedAt: new Date(),
+      },
+    });
+    // Chỉ cọc trả bằng ví mới nằm trong escrow (tiền qua cổng thanh toán chưa bao giờ vào escrow)
+    if (payment.rentalGateway === PaymentGateway.WALLET) await this.escrow.debit(refund, tx);
+    await tx.notification.create({
+      data: {
+        userId: booking.travelerId, type: 'PAYMENT', title: 'Đã hoàn cọc bảo đảm',
+        body: `Cọc bảo đảm ${refund.toLocaleString('vi-VN')}₫ của đơn thuê “${booking.listing.title}” đã được hoàn vào ví.`,
+        data: { bookingId },
+      },
+    });
+    return refund;
+  }
+
+  /**
+   * Trừ cọc bảo đảm để bồi thường cho Provider theo quyết định tranh chấp. Chỉ trừ tối đa phần cọc còn lại,
+   * phần vượt trả về cho người gọi ghi thành công nợ. Phần còn lại của cọc vẫn hoàn bình thường sau đó.
+   */
+  async deductSecurityDeposit(
+    tx: Prisma.TransactionClient, bookingId: string, amount: number, disputeId: string,
+  ): Promise<{ deducted: number; excess: number }> {
+    const booking = await tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: {
+        securityDepositStatus: true, securityDepositDeducted: true,
+        listing: { select: { title: true, providerId: true } },
+        payment: { select: { rentalGateway: true, securityDepositPaid: true } },
+      },
+    });
+    if (booking.securityDepositStatus !== SecurityDepositStatus.HELD || !booking.payment)
+      return { deducted: 0, excess: amount };
+
+    const remaining = Math.max(0, Number(booking.payment.securityDepositPaid) - Number(booking.securityDepositDeducted));
+    const deducted = Math.min(amount, remaining);
+    if (deducted > 0) {
+      await tx.booking.update({ where: { id: bookingId }, data: { securityDepositDeducted: { increment: deducted } } });
+      const provider = await tx.wallet.upsert({
+        where: { userId: booking.listing.providerId },
+        create: { userId: booking.listing.providerId, availableBalance: deducted },
+        update: { availableBalance: { increment: deducted } },
+      });
+      await tx.walletTransaction.create({
+        data: {
+          walletId: provider.walletId, type: WalletTxType.CREDIT, amount: deducted, balanceAfter: provider.availableBalance,
+          refType: 'dispute-deposit', refId: disputeId,
+          note: `Bồi thường từ cọc bảo đảm đơn thuê “${booking.listing.title}”`,
+        },
+      });
+      if (booking.payment.rentalGateway === PaymentGateway.WALLET) await this.escrow.debit(deducted, tx);
+      await tx.notification.create({
+        data: {
+          userId: booking.listing.providerId, type: 'PAYMENT', title: 'Đã nhận bồi thường từ cọc',
+          body: `Bạn nhận ${deducted.toLocaleString('vi-VN')}₫ bồi thường từ cọc bảo đảm đơn thuê “${booking.listing.title}”.`,
+          data: { disputeId },
+        },
+      });
+    }
+    return { deducted, excess: amount - deducted };
+  }
+
+  /** Đơn huỷ thì Staff chưa làm gì, nên hoàn đủ phí kiểm định. Chỉ hoàn một lần nhờ claim trên inspectionFeePaid. */
+  async refundInspectionFee(tx: Prisma.TransactionClient, bookingId: string): Promise<number> {
+    const booking = await tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: {
+        travelerId: true, listing: { select: { title: true } },
+        payment: { select: { id: true, rentalGateway: true, inspectionFeePaid: true } },
+      },
+    });
+    const payment = booking.payment;
+    const fee = payment ? Number(payment.inspectionFeePaid) : 0;
+    if (!payment || fee <= 0) return 0;
+    const claimed = await tx.payment.updateMany({
+      where: { id: payment.id, inspectionFeePaid: { gt: 0 } },
+      data: { inspectionFeePaid: 0 },
+    });
+    if (claimed.count === 0) return 0;
+
+    const note = `Hoàn phí kiểm định đơn thuê “${booking.listing.title}” do đơn bị huỷ`;
+    const wallet = await tx.wallet.upsert({
+      where: { userId: booking.travelerId },
+      create: { userId: booking.travelerId, availableBalance: fee },
+      update: { availableBalance: { increment: fee } },
+    });
+    await tx.walletTransaction.create({
+      data: {
+        walletId: wallet.walletId, type: WalletTxType.REFUND, amount: fee,
+        balanceAfter: wallet.availableBalance, refType: 'inspection-fee', refId: bookingId, note,
+      },
+    });
+    await tx.refundRecord.create({
+      data: { paymentId: payment.id, amount: fee, reason: RefundReason.CANCELLATION, status: RefundStatus.PROCESSED, note, processedAt: new Date() },
+    });
+    if (payment.rentalGateway === PaymentGateway.WALLET) await this.escrow.debit(fee, tx);
+    return fee;
+  }
+
+  /** Hết cửa sổ khiếu nại mà không có tranh chấp: hoàn cọc cho traveler. */
+  async releaseSecurityDeposit(bookingId: string) {
+    return this.prisma.$transaction((tx) => this.settleSecurityDeposit(tx, bookingId, 'Hoàn cọc bảo đảm đơn thuê'));
+  }
 
   /** Pays an admin-approved dispute refund into the traveler's wallet inside the caller's transaction */
   async refundDispute(tx: Prisma.TransactionClient, bookingId: string, amount: number, note: string) {
@@ -62,6 +213,8 @@ export class RefundService {
     });
     if (!booking?.payment) return;
 
+    await this.prisma.$transaction((tx) => this.refundInspectionFee(tx, bookingId));
+
     const depositAmount = Number(booking.payment.depositAmount);
     const rentalAmount = Number(booking.payment.rentalAmount);
     // Tiền thuê chỉ thu sau khi provider duyệt nên có thể chưa trả khi huỷ
@@ -81,9 +234,13 @@ export class RefundService {
       daysUntilStart,
     });
 
-    if (refundAmount <= 0) return;
+    // Cọc bảo đảm chưa dùng tới nên luôn hoàn đủ khi đơn bị huỷ, không chịu phạt huỷ
+    if (refundAmount <= 0) {
+      await this.releaseSecurityDeposit(bookingId);
+      return;
+    }
 
-    await this.prisma.$transaction(async (tx) => {
+    const refunded = await this.prisma.$transaction(async (tx) => {
       const wallet = await tx.wallet.upsert({
         where: { userId: booking.travelerId },
         create: { userId: booking.travelerId, availableBalance: refundAmount },
@@ -120,9 +277,10 @@ export class RefundService {
         where: { id: booking.payment!.id },
         data: { refundedAmount: { increment: refundAmount } },
       });
+      return refundAmount + (await this.settleSecurityDeposit(tx, bookingId, 'Hoàn cọc bảo đảm đơn bị huỷ'));
     });
 
-    return refundAmount;
+    return refunded;
   }
 
   private calculateRefund(params: {

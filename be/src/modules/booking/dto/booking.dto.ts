@@ -64,3 +64,9 @@ export class ListBookingsQueryDto extends PaginationQueryDto {
   @IsOptional() @IsIn(['traveler', 'provider'])
   as?: 'traveler' | 'provider';
 }
+
+export class ChooseDisruptionDto {
+  @ApiProperty({ enum: ['SWAP', 'REFUND', 'VOUCHER'] })
+  @IsIn(['SWAP', 'REFUND', 'VOUCHER'])
+  choice!: 'SWAP' | 'REFUND' | 'VOUCHER';
+}

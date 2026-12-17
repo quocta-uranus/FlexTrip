@@ -24,13 +24,17 @@ export class InsuranceOptInDto {
 }
 
 export class CheckinDto {
-  @ApiProperty({ description: 'URL ảnh CCCD/Passport của traveler (sẽ được mã hóa phía BE)' })
-  @IsString() @MinLength(10)
-  idDocumentUrl: string;
+  @ApiPropertyOptional({ description: 'URL ảnh CCCD/Passport của traveler (sẽ được mã hóa phía BE)' })
+  @IsOptional() @IsString() @MinLength(10)
+  idDocumentUrl?: string;
 
-  @ApiProperty({ enum: ['NATIONAL_ID', 'PASSPORT'] })
-  @IsEnum(['NATIONAL_ID', 'PASSPORT'])
-  idDocumentType: 'NATIONAL_ID' | 'PASSPORT';
+  @ApiPropertyOptional({ enum: ['NATIONAL_ID', 'PASSPORT'] })
+  @IsOptional() @IsEnum(['NATIONAL_ID', 'PASSPORT'])
+  idDocumentType?: 'NATIONAL_ID' | 'PASSPORT';
+
+  @ApiPropertyOptional({ description: 'Ghi chú tình trạng thiết bị lúc giao' })
+  @IsOptional() @IsString() @MaxLength(1000)
+  note?: string;
 
   @ApiProperty({ description: 'Danh sách URL ảnh tình trạng trước khi giao (≥3 ảnh)', isArray: true })
   @IsArray() @IsString({ each: true })
@@ -56,4 +60,17 @@ export interface PenaltyRule {
   description: string;
   minAmount: number;
   maxAmount: number;
+}
+
+export class AcknowledgeHandoverDto {
+  @ApiProperty({ description: 'true = đúng như mô tả, false = có sai lệch' })
+  @IsBoolean()
+  matches: boolean;
+
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000)
+  note?: string;
+
+  @ApiPropertyOptional({ isArray: true, description: 'Ảnh sai lệch, bắt buộc khi matches = false' })
+  @IsOptional() @IsArray() @IsString({ each: true })
+  photos?: string[];
 }

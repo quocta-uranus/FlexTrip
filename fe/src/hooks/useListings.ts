@@ -9,6 +9,22 @@ export function useListings(params?: { status?: string; page?: number; limit?: n
   });
 }
 
+export function useValueTiers() {
+  return useQuery({
+    queryKey: ['listing-value-tiers'],
+    queryFn: () => listingApi.valueTiers(),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useDepositEstimate(listingId: string, quantity: number) {
+  return useQuery({
+    queryKey: ['listing-deposit-estimate', listingId, quantity],
+    queryFn: () => listingApi.depositEstimate(listingId, quantity),
+    enabled: !!listingId,
+  });
+}
+
 export function useMyListings(params?: { page?: number; limit?: number }) {
   return useQuery({
     queryKey: ['my-listings', params],

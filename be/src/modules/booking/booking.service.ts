@@ -1,3 +1,4 @@
+import { assertNoOutstandingDebt } from '../disputes/outstanding-debt.util';
 import {
   BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional,
 } from '@nestjs/common';
@@ -19,6 +20,7 @@ import { daysPast } from './overdue.util';
 import { PaymentsService } from '../payments/payments.service';
 import { VouchersService } from '../vouchers/vouchers.service';
 import { priceBooking, rentalDaysBetween } from './booking-price.util';
+import { computeSecurityDeposit } from './security-deposit.util';
 
 const BOOKING_INCLUDE = {
   listing: {
@@ -64,6 +66,7 @@ export class BookingService {
     const rentalDays = rentalDaysBetween(startDate, endDate);
 
     const { booking, summary } = await this.prisma.$transaction(async (tx) => {
+      await assertNoOutstandingDebt(tx, travelerId);
       // Row lock on Listing to serialize concurrent direct bookings
       await tx.$queryRaw`SELECT "id" FROM "Listing" WHERE "id" = ${dto.listingId} FOR UPDATE`;
 
@@ -71,7 +74,7 @@ export class BookingService {
         where: { id: dto.listingId },
         select: {
           id: true, title: true, status: true, price: true,
-          currency: true, providerId: true, quantity: true, depositRate: true, category: true,
+          currency: true, providerId: true, quantity: true, depositRate: true, category: true, marketValue: true,
         },
       });
       if (!listing) throw new NotFoundException('Listing không tồn tại');
@@ -99,6 +102,10 @@ export class BookingService {
       });
       const holdExpiresAt = new Date(Date.now() + HOLD_MINUTES * 60_000);
 
+      const securityDeposit = await computeSecurityDeposit(tx, {
+        marketValue: listing.marketValue?.toNumber() ?? null, unitPrice, quantity: qty,
+      });
+
       const quote = dto.voucherCode && this.vouchersSvc
         ? await this.vouchersSvc.quote(travelerId, dto.voucherCode, { totalPrice, depositAmount, category: listing.category }, tx)
         : null;
@@ -112,6 +119,7 @@ export class BookingService {
           quantity: qty,
           totalPrice,
           depositAmount,
+          securityDeposit,
           discountAmount: quote?.discountAmount ?? 0,
           deliveryMethod: dto.deliveryMethod ?? DeliveryMethod.PICKUP,
           deliveryAddress: dto.deliveryAddress,
@@ -127,7 +135,7 @@ export class BookingService {
       return {
         booking: createdBooking,
         summary: {
-          rentalDays, unitPrice, totalPrice, depositAmount, holdExpiresAt, holdMinutes: HOLD_MINUTES,
+          rentalDays, unitPrice, totalPrice, depositAmount, securityDeposit, holdExpiresAt, holdMinutes: HOLD_MINUTES,
           discountAmount: quote?.discountAmount ?? 0,
         },
       };

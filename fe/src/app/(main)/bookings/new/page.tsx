@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { useListing } from '@/hooks/useListings';
+import { useListing, useDepositEstimate } from '@/hooks/useListings';
 import { useCreateBooking } from '@/hooks/useBookings';
 import { useContractPreview, useTravelerSignContract } from '@/hooks/useContracts';
 import { CATEGORY_LABELS } from '@/types/listing';
@@ -44,6 +44,8 @@ function BookingCheckoutForm() {
   const { data: contractPreview } = useContractPreview(bookingId ?? '', !!bookingId);
 
   const price = listing ? (typeof listing.price === 'number' ? listing.price : Number(listing.price)) : 0;
+  const { data: depositEstimate } = useDepositEstimate(listingId, qty);
+  const securityDeposit = depositEstimate?.securityDeposit ?? 0;
   const cur = !listing?.currency || listing.currency === 'VND' ? '₫' : ` ${listing.currency}`;
   const providerName = listing?.provider?.providerProfile?.shopName ?? listing?.provider?.name;
   const depositRate = DEPOSIT_RATE;
@@ -218,7 +220,7 @@ function BookingCheckoutForm() {
               <div className="rounded-xl border p-4 text-sm" style={{ borderColor: '#DCEFFB', background: '#f6fbfe' }}>
                 <p className="font-medium mb-1" style={{ color: '#0f1729' }}>Chính sách huỷ</p>
                 <p style={{ color: '#5a6b85' }}>
-                  Huỷ trước 3 ngày: hoàn tiền đặt cọc. Huỷ sau 3 ngày hoặc khi đang thuê: mất cọc.
+                  Huỷ trước 3 ngày: hoàn tiền đã trả trước. Huỷ sau 3 ngày hoặc khi đang thuê: mất khoản trả trước. Cọc bảo đảm luôn được hoàn khi huỷ.
                 </p>
               </div></>
             )}
@@ -343,15 +345,22 @@ function BookingCheckoutForm() {
                 {depositRate > 0 && (
                   <div className="mt-3 border-t pt-3" style={{ borderColor: '#DCEFFB' }}>
                     <div className="flex items-baseline justify-between gap-2 whitespace-nowrap py-1 text-sm">
-                      <span style={{ color: '#1e5aa8' }}>Trả ngay (cọc {(depositRate * 100).toFixed(0)}%)</span>
+                      <span style={{ color: '#1e5aa8' }}>Trả trước ({(depositRate * 100).toFixed(0)}% tiền thuê)</span>
                       <span className="font-semibold" style={{ color: '#2a7bd9' }}>{deposit.toLocaleString('vi-VN')}{cur}</span>
                     </div>
                     <div className="flex items-baseline justify-between gap-2 whitespace-nowrap py-1 text-sm">
                       <span style={{ color: '#5a6b85' }}>Trả sau</span>
                       <span style={{ color: '#0f1729' }}>{Math.max(subtotal - deposit - (voucher?.discount ?? 0), 0).toLocaleString('vi-VN')}{cur}</span>
                     </div>
+                    {securityDeposit > 0 && (
+                      <div className="flex items-baseline justify-between gap-2 whitespace-nowrap py-1 text-sm">
+                        <span style={{ color: '#5a6b85' }}>Cọc bảo đảm (trả sau)</span>
+                        <span style={{ color: '#0f1729' }}>{securityDeposit.toLocaleString('vi-VN')}{cur}</span>
+                      </div>
+                    )}
                     <p className="mt-2 text-[11px] leading-relaxed" style={{ color: '#8694ad' }}>
-                      Phần trả sau thanh toán khi chủ thiết bị duyệt đơn, trong vòng 24 giờ.
+                      Phần trả sau và cọc bảo đảm thanh toán khi chủ thiết bị duyệt đơn, trong vòng 24 giờ.
+                      Cọc bảo đảm được hoàn vào ví sau 48 giờ kể từ khi trả đồ nếu không có khiếu nại.
                     </p>
                   </div>
                 )}

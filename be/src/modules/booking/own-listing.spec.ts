@@ -13,6 +13,7 @@ describe('renting your own listing is rejected with OWN_LISTING', () => {
   const availability = { checkAvailability } as unknown as AvailabilityService;
   const tx = {
     $queryRaw: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
+    dispute: { aggregate: async () => ({ _count: 0, _sum: { excessAmount: null } }) },
     listing: {
       findUnique: jest.fn<() => Promise<unknown>>().mockResolvedValue({
         id: 'l1', title: 'Lều', status: 'ACTIVE', price: 100, currency: 'VND', providerId: OWNER, quantity: 1, depositRate: 0.2,

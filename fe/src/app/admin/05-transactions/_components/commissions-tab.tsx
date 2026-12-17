@@ -120,10 +120,17 @@ function CommissionDetailDialog({ row, onClose, onViewStaff }: { row: Commission
                 <BreakdownLine
                   color="bg-amber-400"
                   label={`Staff phụ trách${row.staffName ? `: ${row.staffName}` : ''}`}
-                  note={hasStaff ? 'Staff nhận 2% khi đơn hoàn thành' : 'Đơn này không có staff phụ trách'}
+                  note={hasStaff ? 'Phần B: 2% tiền thuê, lấy từ phần của nền tảng' : 'Đơn này không có staff phụ trách'}
                   amount={row.staffFee}
                   percent={pct(row.staffFee, total)}
                 />
+                {(row.staffFixedFee > 0 || row.staffHighValueFee > 0) && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <p className="font-semibold">Phí kiểm định khách trả thêm, ngoài tiền thuê: {formatVnd(row.staffFixedFee + row.staffHighValueFee)}</p>
+                    <p className="mt-0.5">A cố định mỗi lượt: {formatVnd(row.staffFixedFee)} · C phụ phí đồ giá trị cao: {formatVnd(row.staffHighValueFee)}</p>
+                    <p className="mt-0.5">Thu nhập Staff của đơn này (A + B + C): <strong>{formatVnd(row.staffFixedFee + row.staffFee + row.staffHighValueFee)}</strong></p>
+                  </div>
+                )}
                 <BreakdownLine
                   color="bg-emerald-500"
                   label="Provider nhận"
@@ -198,7 +205,10 @@ function StaffEarningsDialog({ staffId, period, onClose }: { staffId: string | n
                         <p className="text-xs text-slate-500">#{r.bookingId.slice(0, 8)}</p>
                       </td>
                       <td className="px-3 py-2 text-xs text-slate-600">{r.settledAt ? formatDate(r.settledAt) : '—'}</td>
-                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-amber-700">{formatVnd(r.staffFee)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-amber-700">
+                        <p className="font-semibold">{formatVnd(r.staffFee + r.staffFixedFee + r.staffHighValueFee)}</p>
+                        <p className="text-xs text-slate-500">A {formatVnd(r.staffFixedFee)} · B {formatVnd(r.staffFee)} · C {formatVnd(r.staffHighValueFee)}</p>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -235,7 +245,7 @@ export function CommissionsTab({ period }: { period: Period }) {
   const cards = [
     { label: 'Số đơn đã ghi nhận', value: String(sum?.count ?? 0), hint: 'Số đơn có bản ghi chia tiền trong kỳ', color: '#0f1729' },
     { label: 'Hoa hồng nền tảng', value: formatVnd(sum?.platformFee ?? 0), hint: `${pct(sum?.platformFee ?? 0, grand)}% tổng tiền thuê`, color: '#7c3aed' },
-    { label: 'Hoa hồng staff', value: formatVnd(sum?.staffFee ?? 0), hint: `${pct(sum?.staffFee ?? 0, grand)}% tổng tiền thuê`, color: '#d97706' },
+    { label: 'Hoa hồng staff', value: formatVnd(sum?.staffFee ?? 0), hint: `${pct(sum?.staffFee ?? 0, grand)}% tổng tiền thuê · cộng phí kiểm định ${formatVnd(sum?.staffInspectionFee ?? 0)} khách trả thêm`, color: '#d97706' },
     { label: 'Provider nhận', value: formatVnd(sum?.providerNet ?? 0), hint: `${pct(sum?.providerNet ?? 0, grand)}% tổng tiền thuê`, color: '#059669' },
   ];
 

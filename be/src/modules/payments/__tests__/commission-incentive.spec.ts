@@ -18,9 +18,9 @@ function setup(opts: { incentive?: { isTopRated: boolean; feeDiscountPct: number
   const prisma = {
     booking: {
       findUnique: jest.fn<() => Promise<unknown>>().mockResolvedValue({
-        assignedStaffId: opts.staff ? 's1' : null,
+        assignedStaffId: opts.staff ? 's1' : null, checkedInAt: new Date(), checkedOutAt: new Date(), travelerId: 't1', listingId: 'l1', deliveryMethod: 'PICKUP',
         listing: { providerId: 'p1' },
-        payment: { id: 'pay1', totalAmount: D(1_000_000), refundedAmount: D(0), depositAmount: D(300_000), rentalAmount: D(700_000), discountAmount: D(0), gateway: 'WALLET', rentalGateway: 'WALLET' },
+        payment: { id: 'pay1', totalAmount: D(1_000_000), refundedAmount: D(0), depositAmount: D(300_000), rentalAmount: D(700_000), discountAmount: D(0), gateway: 'WALLET', rentalGateway: 'WALLET', inspectionFeePaid: D(0) },
       }),
     },
     commissionLedger: { findUnique: jest.fn<() => Promise<unknown>>().mockResolvedValue(null) },

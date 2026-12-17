@@ -4,6 +4,7 @@ export const PaymentJob = {
   COMMISSION_SPLIT: 'commission-split',
   AUTO_REFUND: 'auto-refund',
   PAYOUT_REMINDER: 'payout-reminder',
+  SETTLE_SWEEP: 'settle-sweep',
 } as const;
 
 export const COMMISSION_RATES = {

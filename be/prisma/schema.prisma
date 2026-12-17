@@ -53,9 +53,26 @@ enum BookingStatus {
   REFUNDED
 }
 
+// HD1.2: cọc bảo đảm tách khỏi tiền thuê. HELD = sàn đang giữ, các trạng thái còn lại là kết cục
+enum SecurityDepositStatus {
+  NONE
+  HELD
+  RELEASED
+  PARTIALLY_DEDUCTED
+  FORFEITED
+}
+
 enum DeliveryMethod {
   PICKUP
   DELIVERY
+}
+
+enum DisruptionStatus {
+  NONE
+  AFFECTED
+  SWAPPED
+  REFUNDED
+  VOUCHERED
 }
 
 enum CancelledBy {
@@ -184,6 +201,35 @@ enum DisputeType {
   PAYMENT_DISPUTE
   CANCELLATION_DISPUTE
   DAMAGE_CLAIM
+}
+
+// HD1.2: tình huống tranh chấp, quyết định bảng quy tắc gợi ý xử lý
+enum DisputeScenario {
+  DAMAGE_MINOR
+  DAMAGE_MAJOR_OR_LOST
+  LATE_RETURN
+  TRAVELER_NO_SHOW
+  PROVIDER_NO_DELIVERY
+}
+
+enum DisputeSide {
+  TRAVELER
+  PROVIDER
+  STAFF
+}
+
+// Phần thiệt hại vượt quá tiền cọc: sàn không thu hộ, chỉ ghi nhận và cung cấp hồ sơ
+enum ExcessStatus {
+  NONE
+  OUTSTANDING
+  PAID
+  WAIVED
+}
+
+// HD1.2: cách bàn giao thiết bị, quyết định một lần khi Provider duyệt đơn
+enum HandoverMode {
+  SELF
+  STAFF
 }
 
 enum DisputeStatus {
@@ -367,6 +413,7 @@ model User {
   reportedFlags    ListingFlag[]         @relation("FlagReporter")
   resolvedFlags    ListingFlag[]         @relation("FlagResolver")
   disputesOpened   Dispute[]             @relation("DisputeOpener")
+  disputeSubmissions DisputeSubmission[] @relation("DisputeSubmissionAuthor")
   disputesHandled  Dispute[]             @relation("DisputeHandler")
   payouts          Payout[]              @relation("ProviderPayouts")
   payoutsCreated   Payout[]              @relation("PayoutCreator")
@@ -501,6 +548,12 @@ model Listing {
   marketValue Decimal? @db.Decimal(12, 2)
   isHighValue Boolean  @default(false)
 
+  // HD1.2: hồ sơ cam kết tình trạng của thiết bị mức CAO, Admin duyệt xong mới được đăng
+  conditionCommitmentUrls String[] @default([])
+  conditionVerifiedBy     String?  @db.Text
+  highValueApprovedAt     DateTime?
+  highValueApprovedById   String?
+
   provider      User                  @relation(fields: [providerId], references: [id])
   bookings      Booking[]
   reviews       Review[]
@@ -592,6 +645,25 @@ model Booking {
 
   // Hạn traveler trả nốt tiền thuê sau khi provider duyệt (24h)
   balanceDueAt DateTime?
+
+  // HD1.2: cọc bảo đảm tính theo giá trị thiết bị, thu cùng bước trả nốt, hoàn sau cửa sổ khiếu nại
+  securityDeposit         Decimal               @default(0) @db.Decimal(12, 2)
+  securityDepositStatus   SecurityDepositStatus @default(NONE)
+  securityDepositDeducted Decimal               @default(0) @db.Decimal(12, 2)
+  // Phí kiểm định khách trả cho đơn có Staff (A + C); chốt khi Provider duyệt hoặc Admin ép có Staff
+  inspectionFee           Decimal               @default(0) @db.Decimal(10, 2)
+  // true khi Staff kiểm đủ checklist và có ảnh ở cả hai lượt; Admin xem khi tranh chấp
+  staffProcedureOk        Boolean?
+  // Đơn này bị ảnh hưởng vì thiết bị của đơn trước chưa được trả; khách chọn phương án trước disruptionDeadlineAt
+  disruptionStatus        DisruptionStatus      @default(NONE)
+  disruptedByBookingId    String?
+  disruptionDeadlineAt    DateTime?
+  // Hết hạn này mới chia tiền cho Provider/Staff và hoàn cọc (nếu không có tranh chấp)
+  claimDeadlineAt         DateTime?
+  handoverMode            HandoverMode?
+  handoverReason          String?
+  handoverSubmittedAt     DateTime?
+  requireStaffOverride    Boolean        @default(false)
 
   // BOOK-08: check-in/out (deferred, schema sẵn)
   checkedInAt       DateTime?
@@ -709,6 +781,10 @@ model Payment {
   gatewayOrderCode String?
   gatewayTransId   String?        @unique
   gatewayResponse  Json?
+
+  // Cọc bảo đảm đã thu thực tế (nằm ngoài totalAmount, không tính hoa hồng)
+  securityDepositPaid Decimal @default(0) @db.Decimal(12, 2)
+  inspectionFeePaid   Decimal @default(0) @db.Decimal(10, 2)
 
   // Phần tiền thuê trả sau khi provider duyệt; gateway/gatewayOrderCode ở trên chỉ là của lần trả cọc
   rentalPaidAt    DateTime?
@@ -1164,6 +1240,15 @@ model Dispute {
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
+  // HD1.2
+  scenario            DisputeScenario?
+  respondByAt         DateTime?
+  slaDueAt            DateTime?
+  deductedFromDeposit Decimal          @default(0) @db.Decimal(12, 2)
+  excessAmount        Decimal          @default(0) @db.Decimal(12, 2)
+  excessStatus        ExcessStatus     @default(NONE)
+  submissions         DisputeSubmission[]
+
   booking        Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   openedBy       User            @relation("DisputeOpener", fields: [openedById], references: [id])
   handledBy      User?           @relation("DisputeHandler", fields: [handledById], references: [id], onDelete: SetNull)
@@ -1171,6 +1256,24 @@ model Dispute {
 
   @@index([status, createdAt])
   @@index([bookingId])
+}
+
+// Lời khai và ảnh do chính hai bên (hoặc Staff) nộp cho một tranh chấp
+model DisputeSubmission {
+  id        String      @id @default(cuid())
+  disputeId String
+  userId    String
+  side      DisputeSide
+  statement String      @db.Text
+  photoUrls String[]    @default([])
+  amount    Decimal?    @db.Decimal(12, 2)
+  agrees    Boolean     @default(false)
+  createdAt DateTime    @default(now())
+
+  dispute Dispute @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  user    User    @relation("DisputeSubmissionAuthor", fields: [userId], references: [id])
+
+  @@index([disputeId, createdAt])
 }
 
 model Payout {
@@ -1349,6 +1452,10 @@ model CommissionLedger {
   bookingId            String
   platformFee          Decimal      @db.Decimal(10, 2)
   staffFee             Decimal      @db.Decimal(10, 2)
+  // Tách staffFee thành A cố định, B theo giá trị đơn, C phụ phí đồ giá trị cao
+  staffFixedFee        Decimal      @default(0) @db.Decimal(10, 2)
+  staffValueFee        Decimal      @default(0) @db.Decimal(10, 2)
+  staffHighValueFee    Decimal      @default(0) @db.Decimal(10, 2)
   providerNet          Decimal      @db.Decimal(10, 2)
   staffUserId          String?
   // Snapshot tỉ lệ phí nền tảng đã áp dụng để đối soát khi ưu đãi top-rated thay đổi về sau
@@ -1542,6 +1649,7 @@ enum VoucherSource {
   ADMIN
   POINTS
   REFERRAL
+  COMPENSATION
 }
 
 enum VoucherAudience {

@@ -2,9 +2,10 @@ import { api } from './client';
 import type { Contract, ContractPreview } from '@/types/contract';
 
 export interface CheckinPayload {
-  idDocumentUrl: string;
-  idDocumentType: 'NATIONAL_ID' | 'PASSPORT';
+  idDocumentUrl?: string;
+  idDocumentType?: 'NATIONAL_ID' | 'PASSPORT';
   checkInPhotos: string[];
+  note?: string;
 }
 
 export interface CheckoutPayload {
@@ -28,6 +29,9 @@ export const contractsApi = {
 
   checkin: (bookingId: string, payload: CheckinPayload): Promise<void> =>
     api.patch(`/contracts/booking/${bookingId}/checkin`, payload),
+
+  acknowledgeHandover: (bookingId: string, payload: { matches: boolean; note?: string; photos?: string[] }): Promise<{ disputeId?: string }> =>
+    api.patch(`/contracts/booking/${bookingId}/handover-ack`, payload),
 
   checkout: (bookingId: string, payload: CheckoutPayload): Promise<void> =>
     api.patch(`/contracts/booking/${bookingId}/checkout`, payload),

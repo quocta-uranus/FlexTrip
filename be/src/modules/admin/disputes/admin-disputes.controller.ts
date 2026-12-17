@@ -7,7 +7,7 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { requestContext } from '../../../common/request-context';
 import { AdminDisputesService } from './admin-disputes.service';
 import {
-  ListDisputesQueryDto, ResolveDisputeDto, UpdateDisputePriorityDto, UpdateDisputeStatusDto,
+  ListDisputesQueryDto, ResolveDisputeDto, UpdateDisputeExcessDto, UpdateDisputePriorityDto, UpdateDisputeStatusDto,
 } from './dto/admin-disputes.dto';
 
 @ApiTags('admin-disputes')
@@ -54,5 +54,12 @@ export class AdminDisputesController {
   @ApiOperation({ summary: 'ADMIN-04: Kết luận tranh chấp (có thể hoàn tiền)' })
   resolve(@Param('id') id: string, @Body() dto: ResolveDisputeDto, @Req() req: AuthenticatedRequest) {
     return this.svc.resolve(id, dto, requestContext(req));
+  }
+
+  @Patch(':id/excess')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'DISP-05: Ghi nhận công nợ vượt cọc đã được thanh toán hoặc miễn' })
+  excess(@Param('id') id: string, @Body() dto: UpdateDisputeExcessDto, @Req() req: AuthenticatedRequest) {
+    return this.svc.setExcess(id, dto, requestContext(req));
   }
 }

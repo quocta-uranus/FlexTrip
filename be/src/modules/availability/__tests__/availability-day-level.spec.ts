@@ -13,6 +13,7 @@ const makeListing = (qty, min = 1, max = null) => ({ quantity: qty, minRentalDay
 const makeItem = (start, end, qty) => ({ startDate: d(start), endDate: d(end), quantity: qty });
 
 function makePrisma(opts) {
+  const buffer = opts.buffer ?? 0;
   const listing = opts.listing !== undefined ? opts.listing : makeListing(1);
   return {
     listing: { findUnique: jest.fn((_) => Promise.resolve(listing)) },
@@ -22,6 +23,7 @@ function makePrisma(opts) {
       findMany: jest.fn((_) => Promise.resolve(opts.bookings ?? [])),
     },
     cartItem: { findMany: jest.fn((_) => Promise.resolve(opts.holds ?? [])) },
+    systemConfig: { findMany: jest.fn((_) => Promise.resolve([{ key: 'rental_buffer_days', value: buffer }])) },
   };
 }
 
@@ -173,6 +175,7 @@ describe('AvailabilityService - day-level occupancy', () => {
       listing: { findUnique: jest.fn((_) => Promise.resolve(makeListing(1))) },
       listingAvailability: { findFirst: jest.fn((_) => Promise.resolve(null)) },
       cartItem: { findMany: jest.fn((_) => Promise.resolve([])) },
+      systemConfig: { findMany: jest.fn((_) => Promise.resolve([])) },
     };
     const svc = new AvailabilityService(prisma);
     const r = await svc.checkAvailabilityExcludingBooking('booking-abc', d('2026-11-20'), d('2026-11-20'), 1);
@@ -180,5 +183,48 @@ describe('AvailabilityService - day-level occupancy', () => {
     expect(prisma.booking.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ id: { not: 'booking-abc' } }) }),
     );
+  });
+});
+
+describe('AvailabilityService - buffer days between rentals', () => {
+  const busy = [makeItem('2026-11-10', '2026-11-12', 1)];
+
+  it('rejects a booking that starts inside the buffer after an existing one', async () => {
+    const svc = new AvailabilityService(makePrisma({ bookings: busy, buffer: 1 }));
+    const r = await svc.checkAvailability('l', d('2026-11-13'), d('2026-11-14'), 1);
+    expect(r).toEqual({ available: false, reason: 'INSUFFICIENT_STOCK' });
+  });
+
+  it('accepts a booking that starts after the buffer day', async () => {
+    const svc = new AvailabilityService(makePrisma({ bookings: busy, buffer: 1 }));
+    const r = await svc.checkAvailability('l', d('2026-11-14'), d('2026-11-15'), 1);
+    expect(r.available).toBe(true);
+  });
+
+  it('rejects a booking that would end the day before the next one starts', async () => {
+    const svc = new AvailabilityService(makePrisma({ bookings: [makeItem('2026-11-20', '2026-11-22', 1)], buffer: 1 }));
+    const r = await svc.checkAvailability('l', d('2026-11-18'), d('2026-11-19'), 1);
+    expect(r.available).toBe(false);
+  });
+
+  it('accepts a booking that leaves one free day before the next one', async () => {
+    const svc = new AvailabilityService(makePrisma({ bookings: [makeItem('2026-11-20', '2026-11-22', 1)], buffer: 1 }));
+    const r = await svc.checkAvailability('l', d('2026-11-17'), d('2026-11-18'), 1);
+    expect(r.available).toBe(true);
+  });
+
+  it('allows back-to-back rentals when the buffer is switched off', async () => {
+    const svc = new AvailabilityService(makePrisma({ bookings: busy, buffer: 0 }));
+    const r = await svc.checkAvailability('l', d('2026-11-13'), d('2026-11-14'), 1);
+    expect(r.available).toBe(true);
+  });
+
+  it('marks the buffer day as fully booked on the calendar', async () => {
+    const prisma = makePrisma({ bookings: busy, buffer: 1 });
+    prisma.listing.findUnique = jest.fn((_) => Promise.resolve({ ...makeListing(1), id: 'l' }));
+    prisma.listingAvailability.findMany = jest.fn((_) => Promise.resolve([]));
+    const svc = new AvailabilityService(prisma);
+    const res = await svc.getAvailability('l', '2026-11-09', '2026-11-16');
+    expect(res.fullyBooked).toEqual(['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13']);
   });
 });

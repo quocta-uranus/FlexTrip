@@ -140,7 +140,7 @@ function CartItemCard({
                 {item.subtotal.toLocaleString('vi-VN')} ₫
               </p>
               <p className="text-[11px]" style={{ color: '#8694ad' }}>
-                Cọc: {item.depositAmount.toLocaleString('vi-VN')} ₫
+                Trả trước: {item.depositAmount.toLocaleString('vi-VN')} ₫
               </p>
             </div>
           </div>
@@ -331,7 +331,7 @@ export default function CartPage() {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: '#5a6b85' }}>Tổng tiền cọc</span>
+                    <span style={{ color: '#5a6b85' }}>Tổng trả trước</span>
                     <span className="font-semibold" style={{ color: '#0f1729' }}>
                       {cart.depositTotal.toLocaleString('vi-VN')} ₫
                     </span>
@@ -413,7 +413,7 @@ export default function CartPage() {
               >
                 {checkout.isPending
                   ? 'Đang xử lý…'
-                  : `Thanh toán cọc · ${cart.depositTotal.toLocaleString('vi-VN')} ₫`}
+                  : `Thanh toán trả trước · ${cart.depositTotal.toLocaleString('vi-VN')} ₫`}
               </button>
 
               <p className="text-center text-xs" style={{ color: '#8694ad' }}>

@@ -3,21 +3,30 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
-import { ContractStatus, NotificationType, Prisma } from '@prisma/client';
+import {
+  BookingStatus, ContractStatus, DisputePriority, DisputeScenario, DisputeSide, DisputeStatus, DisputeType,
+  HandoverMode, NotificationType, Prisma,
+} from '@prisma/client';
 import { Queue } from 'bullmq';
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentsService } from '../payments/payments.service';
 import { ContractParams, renderContract } from './contracts.templates';
-import { CheckinDto, CheckoutDto, PenaltyRule, SignContractDto } from './dto/contract.dto';
+import { AcknowledgeHandoverDto, CheckinDto, CheckoutDto, PenaltyRule, SignContractDto } from './dto/contract.dto';
 import {
   buildAppendices, buildContractDocument, ContractDocument, ContractDocumentParams, hashContent, PartyInput,
   publicSignature, renderDocumentText, signatureProblem,
 } from './contracts.document';
 import {
-  BALANCE_DUE_MS, BOOKING_QUEUE, BookingJob, throwProviderHandoverBlocked,
+  BALANCE_DUE_MS, BOOKING_QUEUE, BookingJob, RENTAL_UNPAID_MESSAGE, isBeforeRentalStart, isRentalSettled,
+  throwProviderHandoverBlocked,
 } from '../booking/booking.constants';
+import { daysPast } from '../booking/overdue.util';
+import { decideHandoverMode, loadHandoverFacts } from '../booking/handover-mode.util';
+import { computeInspectionFee } from '../payments/staff-earnings.util';
+import { addWorkingDays } from '../disputes/dispute-rules';
 import { DEPOSIT_RATE, rentalDaysBetween } from '../booking/booking-price.util';
+import { readConfig } from '../system-config/read-config';
 
 // Giá trị mặc định ProvidersService ghi vào ProviderProfile.pickupAddress khi người dùng chưa có địa chỉ.
 const NO_ADDRESS_PLACEHOLDER = 'Chưa cập nhật';
@@ -206,6 +215,8 @@ export class ContractsService {
         depositAmount: Number(booking.depositAmount),
         discountAmount: Number(booking.discountAmount),
         depositPercent: Math.round(DEPOSIT_RATE * 100),
+        securityDeposit: Number(booking.securityDeposit),
+        claimWindowHours: (await readConfig(this.prisma, ['claim_window_hours'] as const)).claim_window_hours,
         deliveryMethod: booking.deliveryMethod,
         deliveryAddress: booking.deliveryAddress,
       },
@@ -415,8 +426,11 @@ export class ContractsService {
         booking: {
           select: {
             status: true,
+            listingId: true,
+            requireStaffOverride: true,
             travelerId: true,
             startDate: true,
+            deliveryMethod: true,
             discountAmount: true,
             listing: { select: { providerId: true, title: true } },
             payment: { select: { rentalAmount: true, rentalPaidAt: true } },
@@ -451,6 +465,19 @@ export class ContractsService {
     const pay = contract.booking.payment;
     const needsBalance = !!pay && !pay.rentalPaidAt && Number(pay.rentalAmount) > 0;
     const balanceDueAt = needsBalance ? new Date(now.getTime() + BALANCE_DUE_MS) : null;
+    const handover = decideHandoverMode(
+      await loadHandoverFacts(this.prisma, { id: bookingId, ...contract.booking }),
+    );
+
+    // Phí kiểm định thu cùng lần trả nốt, nên chỉ tính khi khách chưa trả nốt
+    const inspectionFee =
+      handover.mode === HandoverMode.STAFF && pay && !pay.rentalPaidAt
+        ? (await computeInspectionFee(this.prisma, {
+            listingId: contract.booking.listingId,
+            deliveryMethod: contract.booking.deliveryMethod,
+            rental: Number(pay.rentalAmount),
+          })).inspectionFee
+        : 0;
 
     await this.prisma.$transaction([
       this.prisma.contract.update({
@@ -459,23 +486,23 @@ export class ContractsService {
       }),
       this.prisma.booking.update({
         where: { id: bookingId },
-        data: { status: 'CONFIRMED', balanceDueAt },
+        data: { status: 'CONFIRMED', balanceDueAt, handoverMode: handover.mode, handoverReason: handover.reason, inspectionFee },
       }),
       this.notify(
         contract.booking.travelerId,
         NotificationType.BOOKING,
         'Đặt chỗ đã được xác nhận!',
         needsBalance
-          ? `Provider đã xác nhận đơn thuê "${contract.booking.listing.title}". Vui lòng thanh toán tiền thuê còn lại trong 24 giờ, nếu không đơn sẽ bị huỷ.`
-          : `Provider đã ký hợp đồng và xác nhận đơn thuê "${contract.booking.listing.title}".`,
+          ? `Provider đã xác nhận đơn thuê "${contract.booking.listing.title}". Vui lòng thanh toán tiền thuê còn lại và cọc bảo đảm trong 24 giờ, nếu không đơn sẽ bị huỷ. ${this.handoverNote(handover.mode)}`
+          : `Provider đã ký hợp đồng và xác nhận đơn thuê "${contract.booking.listing.title}". ${this.handoverNote(handover.mode)}`,
         { bookingId },
       ),
     ]);
 
     await this.bookingQueue.remove(`approval-${bookingId}`).catch(() => null);
 
-    // Staff bắt buộc: Admin cần biết ngay để gán nhân viên cho đơn vừa được xác nhận
-    const admins = await this.prisma.user.findMany({
+    // Chỉ đơn cần kiểm định mới phải gán Staff; đơn tự bàn giao không vào hàng chờ của Admin
+    const admins = handover.mode !== HandoverMode.STAFF ? [] : await this.prisma.user.findMany({
       where: { roles: { some: { role: 'ADMIN' } }, status: 'ACTIVE' },
       select: { id: true },
     });
@@ -552,22 +579,135 @@ export class ContractsService {
 
     const contract = await this.prisma.contract.findUnique({
       where: { bookingId },
-      include: {
-        booking: {
-          select: {
-            status: true, travelerId: true, assignedStaffId: true,
-            listing: { select: { providerId: true, title: true } },
-            payment: { select: { rentalAmount: true, rentalPaidAt: true } },
-          },
-        },
-      },
+      include: { booking: { select: this.handoverSelect() } },
     });
     if (!contract) throw new NotFoundException('Hợp đồng không tồn tại');
-    if (contract.booking.listing.providerId !== providerId) throw new ForbiddenException();
-    if (contract.booking.status !== 'CONFIRMED')
+    const b = contract.booking;
+    if (b.listing.providerId !== providerId) throw new ForbiddenException();
+    if (b.status !== BookingStatus.CONFIRMED)
       throw new BadRequestException('Chỉ có thể checkin khi booking đã xác nhận (CONFIRMED)');
-    // Bàn giao do Staff thực hiện (kể cả khi chưa gán), Provider không tự checkin được.
-    throwProviderHandoverBlocked(contract.booking.assignedStaffId);
+    // Đơn cần kiểm định (và đơn cũ chưa có chế độ) do Staff bàn giao, Provider không tự làm.
+    if (b.handoverMode !== HandoverMode.SELF) throwProviderHandoverBlocked(b.assignedStaffId);
+    this.assertHandoverAllowed(b);
+
+    await this.prisma.$transaction([
+      this.prisma.contract.update({
+        where: { bookingId },
+        data: {
+          checkInPhotos: dto.checkInPhotos,
+          ...(dto.idDocumentUrl ? { idDocumentUrl: this.encrypt(dto.idDocumentUrl), idDocumentType: dto.idDocumentType } : {}),
+        },
+      }),
+      this.prisma.booking.update({
+        where: { id: bookingId },
+        data: { handoverSubmittedAt: new Date(), ...(dto.note ? { handoverCondition: dto.note } : {}) },
+      }),
+    ]);
+    await this.notify(
+      b.travelerId, NotificationType.BOOKING, 'Chủ thiết bị đã gửi biên bản bàn giao',
+      `Vui lòng kiểm tra ảnh và xác nhận đã nhận "${b.listing.title}" trong 24 giờ.`, { bookingId },
+    );
+  }
+
+  // ─── Traveler xác nhận đã nhận đồ (chế độ tự bàn giao) ───────────────────────
+
+  async acknowledgeHandover(bookingId: string, travelerId: string, dto: AcknowledgeHandoverDto): Promise<{ disputeId?: string }> {
+    const contract = await this.prisma.contract.findUnique({
+      where: { bookingId },
+      include: { booking: { select: this.handoverSelect() } },
+    });
+    if (!contract) throw new NotFoundException('Hợp đồng không tồn tại');
+    const b = contract.booking;
+    if (b.travelerId !== travelerId) throw new ForbiddenException();
+    if (b.handoverMode !== HandoverMode.SELF)
+      throw new ConflictException({ code: 'NOT_SELF_HANDOVER', message: 'Đơn này do nhân viên kiểm định bàn giao.' });
+    if (b.status !== BookingStatus.CONFIRMED || b.checkedInAt)
+      throw new ConflictException({ code: 'INVALID_BOOKING_STATUS', message: 'Đơn không ở bước chờ nhận đồ.' });
+    if (!b.handoverSubmittedAt)
+      throw new ConflictException({ code: 'HANDOVER_NOT_SUBMITTED', message: 'Chủ thiết bị chưa gửi biên bản bàn giao.' });
+    this.assertHandoverAllowed(b);
+
+    if (!dto.matches) {
+      if (!dto.photos?.length || !dto.note?.trim())
+        throw new BadRequestException({ code: 'DISCREPANCY_EVIDENCE_REQUIRED', message: 'Báo sai lệch cần mô tả và ít nhất 1 ảnh.' });
+      return this.openHandoverDiscrepancy(bookingId, travelerId, b, dto);
+    }
+
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.booking.update({ where: { id: bookingId }, data: { status: BookingStatus.IN_PROGRESS, checkedInAt: now } }),
+      this.prisma.contract.update({ where: { bookingId }, data: { status: ContractStatus.ACTIVE } }),
+    ]);
+    await this.notify(
+      b.listing.providerId, NotificationType.BOOKING, 'Người thuê đã xác nhận nhận đồ',
+      `Đơn thuê "${b.listing.title}" đã bắt đầu.`, { bookingId },
+    );
+    return {};
+  }
+
+  /** Sai lệch lúc bàn giao: đơn giữ nguyên CONFIRMED, tranh chấp đi thẳng lên Admin. */
+  private async openHandoverDiscrepancy(
+    bookingId: string, travelerId: string, b: { listing: { providerId: string; title: string } }, dto: AcknowledgeHandoverDto,
+  ) {
+    const sla = (await readConfig(this.prisma, ['dispute_sla_working_days'] as const)).dispute_sla_working_days;
+    const dispute = await this.prisma.$transaction(async (tx) => {
+      const open = await tx.dispute.findFirst({
+        where: { bookingId, status: { in: [DisputeStatus.OPEN, DisputeStatus.UNDER_REVIEW, DisputeStatus.PENDING_INFO, DisputeStatus.ESCALATED] } },
+        select: { id: true },
+      });
+      if (open) throw new ConflictException({ code: 'DISPUTE_ALREADY_OPEN', message: 'Đơn này đang có tranh chấp chưa xử lý xong.' });
+      const d = await tx.dispute.create({
+        data: {
+          bookingId, openedById: travelerId, type: DisputeType.REFUND_REQUEST, priority: DisputePriority.HIGH,
+          status: DisputeStatus.ESCALATED, scenario: DisputeScenario.PROVIDER_NO_DELIVERY,
+          reason: `Thiết bị nhận không đúng mô tả: ${dto.note!.trim()}`.slice(0, 500), description: dto.note!.trim(),
+          slaDueAt: addWorkingDays(new Date(), sla),
+          submissions: { create: { userId: travelerId, side: DisputeSide.TRAVELER, statement: dto.note!.trim(), photoUrls: dto.photos! } },
+        },
+      });
+      await tx.notification.create({
+        data: {
+          userId: b.listing.providerId, type: NotificationType.BOOKING, title: 'Người thuê báo thiết bị sai lệch',
+          body: `Người thuê không xác nhận nhận "${b.listing.title}". Tranh chấp đã chuyển Admin, hãy bổ sung lời khai và ảnh.`,
+          data: { bookingId, disputeId: d.id },
+        },
+      });
+      const admins = await tx.user.findMany({ where: { roles: { some: { role: 'ADMIN' } }, status: 'ACTIVE' }, select: { id: true } });
+      if (admins.length)
+        await tx.notification.createMany({
+          data: admins.map((a) => ({
+            userId: a.id, type: NotificationType.BOOKING, title: 'Có tranh chấp bàn giao cần xử lý',
+            body: `Người thuê báo sai lệch khi nhận "${b.listing.title}".`, data: { bookingId, disputeId: d.id },
+          })),
+        });
+      return d;
+    });
+    return { disputeId: dispute.id };
+  }
+
+  private handoverSelect() {
+    return {
+      status: true, travelerId: true, assignedStaffId: true, handoverMode: true, handoverSubmittedAt: true, checkedInAt: true,
+      startDate: true, endDate: true,
+      listing: { select: { providerId: true, title: true } },
+      payment: { select: { rentalAmount: true, rentalPaidAt: true } },
+    } satisfies Prisma.BookingSelect;
+  }
+
+  /** Cùng điều kiện với bàn giao của Staff: đúng khoảng ngày thuê và đã trả nốt tiền. */
+  private assertHandoverAllowed(b: { startDate: Date; endDate: Date; payment: { rentalAmount: unknown; rentalPaidAt: Date | null } | null }) {
+    if (isBeforeRentalStart(b.startDate))
+      throw new ConflictException({ code: 'HANDOVER_TOO_EARLY', message: 'Chưa tới ngày thuê, chưa thể bàn giao.' });
+    if (daysPast(b.endDate) > 0)
+      throw new ConflictException({ code: 'HANDOVER_TOO_LATE', message: 'Đã qua ngày kết thúc thuê, không thể bàn giao. Vui lòng báo Admin xử lý đơn quá hạn.' });
+    if (b.payment && !isRentalSettled(b.payment))
+      throw new ConflictException({ code: 'RENTAL_UNPAID', message: RENTAL_UNPAID_MESSAGE });
+  }
+
+  private handoverNote(mode: HandoverMode) {
+    return mode === HandoverMode.SELF
+      ? 'Hai bên sẽ tự bàn giao thiết bị: chủ thiết bị gửi ảnh biên bản, người thuê xác nhận trong ứng dụng.'
+      : 'Đơn này có nhân viên kiểm định của FlexTrip tham gia giao nhận.';
   }
 
   // ─── CONTR-04: Checkout (cả hai bên upload ảnh trả đồ) ───────────────────────
@@ -581,7 +721,7 @@ export class ContractsService {
       include: {
         booking: {
           select: {
-            status: true, travelerId: true, assignedStaffId: true,
+            status: true, travelerId: true, assignedStaffId: true, handoverMode: true,
             listing: { select: { providerId: true, title: true } },
           },
         },
@@ -595,7 +735,8 @@ export class ContractsService {
     if (contract.booking.status !== 'IN_PROGRESS')
       throw new BadRequestException('Chỉ có thể checkout khi đang trong kỳ thuê');
 
-    if (isProvider && dto.action === 'complete') throwProviderHandoverBlocked(contract.booking.assignedStaffId);
+    const selfMode = contract.booking.handoverMode === HandoverMode.SELF;
+    if (isProvider && dto.action === 'complete' && !selfMode) throwProviderHandoverBlocked(contract.booking.assignedStaffId);
 
     const role = isProvider ? 'PROVIDER' : 'TRAVELER';
     const now = new Date().toISOString();
@@ -606,11 +747,35 @@ export class ContractsService {
       ...dto.photos.map((url) => ({ url, uploadedBy: role, uploadedAt: now, note: dto.note })),
     ];
 
-    // Chỉ lưu ảnh: hoàn thành đơn do Staff hoặc Admin xác nhận
-    await this.prisma.contract.update({
-      where: { bookingId },
-      data: { checkOutPhotos: newPhotos as unknown as Prisma.InputJsonValue },
-    });
+    // Tự bàn giao: Provider chỉ xác nhận nhận lại được khi Traveler đã gửi ảnh trả đồ
+    const completing = isProvider && dto.action === 'complete' && selfMode;
+    if (completing && !existingPhotos.some((p) => p.uploadedBy === 'TRAVELER'))
+      throw new ConflictException({ code: 'RETURN_PHOTOS_MISSING', message: 'Người thuê chưa gửi ảnh trả đồ nên chưa thể xác nhận nhận lại.' });
+
+    const completedAt = new Date();
+    await this.prisma.$transaction([
+      this.prisma.contract.update({
+        where: { bookingId },
+        data: {
+          checkOutPhotos: newPhotos as unknown as Prisma.InputJsonValue,
+          ...(completing ? { status: ContractStatus.CLOSED } : {}),
+        },
+      }),
+      ...(completing
+        ? [this.prisma.booking.update({
+            where: { id: bookingId },
+            data: { status: BookingStatus.COMPLETED, checkedOutAt: completedAt, ...(dto.note ? { returnCondition: dto.note } : {}) },
+          })]
+        : []),
+    ]);
+    // Cùng hook với Staff: mở cửa sổ khiếu nại và hẹn chia tiền
+    if (completing) {
+      await this.paymentsSvc?.onBookingCompleted(bookingId);
+      await this.notify(
+        contract.booking.travelerId, NotificationType.BOOKING, 'Đã xác nhận nhận lại thiết bị',
+        `Chủ thiết bị đã xác nhận nhận lại "${contract.booking.listing.title}". Cọc bảo đảm sẽ được hoàn sau thời hạn khiếu nại nếu không có vấn đề.`, { bookingId },
+      );
+    }
     if (isTraveler) {
       await this.notify(
         contract.booking.listing.providerId,

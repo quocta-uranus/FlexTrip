@@ -57,6 +57,9 @@ export interface Listing {
   conditionNote?: string | null;
   marketValue?: number | null;
   isHighValue?: boolean;
+  conditionCommitmentUrls?: string[];
+  conditionVerifiedBy?: string | null;
+  highValueApprovedAt?: string | null;
   provider?: ListingProvider;
   reviews?: ListingReview[];
   _count?: { reviews: number; bookings: number };
