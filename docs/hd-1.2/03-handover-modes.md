@@ -97,7 +97,7 @@ model Booking {
 
 Đã làm, chưa commit (tsc BE và FE sạch; 18 test mock mới pass):
 - Migration `add_handover_mode`: `Booking.handoverMode/handoverReason/handoverSubmittedAt/requireStaffOverride`.
-- `decideHandoverMode` quyết định khi Provider duyệt đơn (trong `providerSign`): STAFF nếu giá trị từ mức trung bình, khách chưa có đơn hoàn thành (theo `staff_required_new_traveler`), khách đang tranh chấp hoặc nợ, hoặc Admin ép. Còn lại SELF. Đơn cũ không có chế độ vẫn chạy như trước (cần Staff).
+- `decideHandoverMode` quyết định khi Provider duyệt đơn (trong `providerSign`): STAFF nếu giá trị từ mức trung bình, khách đang tranh chấp hoặc nợ, hoặc Admin ép. Khách chưa có đơn hoàn thành chỉ bắt buộc Staff khi Admin bật `staff_required_new_traveler` (mặc định tắt, xem `docs/INSPECTION-FEE-DEFENSE.md`). Còn lại SELF. Đơn cũ không có chế độ vẫn chạy như trước (cần Staff).
 - SELF: Provider gửi ≥3 ảnh (`PATCH /contracts/booking/:id/checkin`, CCCD không còn bắt buộc), Traveler xác nhận hoặc báo sai lệch (`PATCH .../handover-ack`). Sai lệch thì đơn giữ CONFIRMED và tranh chấp lên Admin ngay. Trả đồ: Traveler gửi ảnh, Provider bấm xác nhận nhận lại, đơn COMPLETED và chạy cửa sổ khiếu nại 48 giờ. Hư hỏng sau đó khiếu nại qua Phase 2.
 - Mọi điều kiện bàn giao giữ nguyên: đúng khoảng ngày, đã trả nốt tiền và cọc.
 - Admin: hàng chờ gán Staff chỉ liệt kê đơn STAFF; gán Staff cho đơn SELF bị từ chối; `POST /admin/bookings/:id/require-staff` ép đơn sang STAFF (có lý do, thông báo hai bên). Trang Admin 11-bookings hiện hình thức bàn giao và nút ép.

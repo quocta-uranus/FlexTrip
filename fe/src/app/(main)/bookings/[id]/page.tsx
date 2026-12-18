@@ -486,6 +486,9 @@ function BookingDetailContent() {
                   <span style={{ color: '#0f1729' }}>{inspectionFee.toLocaleString('vi-VN')} VND</span>
                 </div>
               )}
+              {inspectionFee > 0 && booking.handoverReason && (
+                <p className="text-xs text-slate-500">Lý do cần nhân viên: {booking.handoverReason}. Hoàn lại nếu đơn bị huỷ hoặc không có nhân viên bàn giao.</p>
+              )}
               {discount > 0 && (
                 <div className="flex justify-between">
                   <span style={{ color: '#5a6b85' }}>Giảm giá (voucher)</span>
@@ -569,6 +572,9 @@ function BookingDetailContent() {
                         {inspectionFee > 0 ? <>, phí kiểm định {inspectionFee.toLocaleString('vi-VN')} VND trả cho nhân viên giao nhận</> : null})</>
                     : ' tiền thuê'}
                   {balanceDueText ? <> trước <strong>{balanceDueText}</strong></> : null}, quá hạn đơn sẽ bị huỷ.
+                  {inspectionFee > 0 && booking.handoverReason
+                    ? <> Đơn cần nhân viên kiểm định vì: {booking.handoverReason.toLowerCase()}. Phí kiểm định được hoàn lại nếu đơn bị huỷ hoặc không có nhân viên bàn giao.</>
+                    : null}
                 </div>
                 {payError && (
                   <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{payError}</p>
