@@ -13,7 +13,7 @@ Phần "Việc cần nhóm chốt" trong `HD-1.1-FEEDBACK-FIX.md` chưa có số
 | D3 | Tiền cọc bảo đảm (% giá trị thiết bị) | THẤP 15%, TRUNG BÌNH 20%, CAO 25% | Không (khoảng 15–25% đã có trong biên bản) | `deposit_rate_low/mid/high` |
 | D4 | Thời gian khiếu nại sau khi trả đồ | 48 giờ | Không | `claim_window_hours` |
 | D5 | Admin xử lý tranh chấp | 3 ngày làm việc | Không | `dispute_sla_working_days` |
-| D6 | Khi nào bắt buộc Staff | mức TRUNG BÌNH trở lên, hoặc khách chưa có đơn hoàn thành, hoặc khách đang có tranh chấp/nợ | Không | `staff_required_new_traveler` (bật/tắt) |
+| D6 | Khi nào bắt buộc Staff | mức TRUNG BÌNH trở lên, hoặc khách đang có tranh chấp/nợ, hoặc Admin ép. Khách mới chỉ bắt buộc khi Admin bật cờ (mặc định tắt) | Không | `staff_required_new_traveler` (bật/tắt, mặc định tắt) |
 | D7 | Phí kiểm định mỗi lượt (khách trả) | 25.000đ nếu gặp tại điểm hẹn, 40.000đ nếu giao tận nơi | **Có** | `staff_fee_per_trip_meet`, `staff_fee_per_trip_delivery` |
 | D8 | Phụ phí đồ giá trị cao | 0,3% giá trị thiết bị, trần 300.000đ, chỉ mức CAO | **Có** | `staff_fee_high_value_pct`, `staff_fee_high_value_cap` |
 | D9 | Phần Staff theo giá trị đơn | giữ 2% tiền thuê, lấy từ phần của sàn (như hiện tại) | Không | dùng `COMMISSION_RATES.STAFF_SHARE` |
