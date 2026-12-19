@@ -61,6 +61,24 @@ export const DISPUTE_ACTION_LABELS: Record<string, string> = {
   DISPUTE_REJECTED: 'Từ chối tranh chấp',
   DISPUTE_STAFF_ESCALATED: 'Nhân viên chuyển tranh chấp lên admin',
   DISPUTE_LATE_RETURN_OPENED: 'Mở tranh chấp trả trễ',
+  DISPUTE_OPENED_BY_PARTY: 'Một bên gửi khiếu nại',
+  DISPUTE_SUBMISSION_ADDED: 'Bổ sung ý kiến / bằng chứng',
+  DISPUTE_CLOSED: 'Đóng tranh chấp',
+  DISPUTE_EXCESS_UPDATED: 'Cập nhật khoản vượt cọc',
+};
+
+export const DISPUTE_SIDE_LABELS: Record<string, string> = {
+  TRAVELER: 'Người thuê',
+  PROVIDER: 'Chủ thiết bị',
+  STAFF: 'Nhân viên',
+};
+
+export const DISPUTE_SCENARIO_LABELS: Record<string, string> = {
+  DAMAGE_MINOR: 'Hư hỏng nhẹ',
+  DAMAGE_MAJOR_OR_LOST: 'Hư hỏng nặng hoặc mất thiết bị',
+  LATE_RETURN: 'Trả trễ',
+  TRAVELER_NO_SHOW: 'Khách không đến nhận',
+  PROVIDER_NO_DELIVERY: 'Chủ đồ không giao hoặc giao sai',
 };
 
 export const DISPUTE_FIELD_LABELS: Record<string, string> = {
@@ -72,6 +90,12 @@ export const DISPUTE_FIELD_LABELS: Record<string, string> = {
   penaltyAmount: 'Tiền phạt trả cho provider',
   bookingStatus: 'Trạng thái booking',
   evidenceUrls: 'Bằng chứng',
+  side: 'Bên gửi',
+  scenario: 'Tình huống',
+  requestedAmount: 'Số tiền yêu cầu',
+  agrees: 'Đồng ý với yêu cầu',
+  photos: 'Số ảnh đính kèm',
+  escalated: 'Đã chuyển Admin',
 };
 
 /** Translates enum values inside an audit entry; money and free text pass through. */
@@ -82,6 +106,10 @@ export function describeDisputeValue(key: string, value: unknown): string {
   if (key === 'status') return DISPUTE_STATUS_LABELS[text] ?? text;
   if (key === 'priority') return DISPUTE_PRIORITY_LABELS[text] ?? text;
   if (key === 'bookingStatus') return BOOKING_STATUS_LABELS[text] ?? text;
-  if (key === 'refundAmount' || key === 'penaltyAmount') return `${Number(text).toLocaleString('vi-VN')}đ`;
+  if (key === 'side') return DISPUTE_SIDE_LABELS[text] ?? text;
+  if (key === 'scenario') return DISPUTE_SCENARIO_LABELS[text] ?? text;
+  if (typeof value === 'boolean') return value ? 'Có' : 'Không';
+  if (key === 'photos') return `${text} ảnh`;
+  if (key === 'refundAmount' || key === 'penaltyAmount' || key === 'requestedAmount') return `${Number(text).toLocaleString('vi-VN')}đ`;
   return text;
 }

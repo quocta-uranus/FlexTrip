@@ -6,7 +6,7 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { requestContext } from '../../../common/request-context';
 import { AdminStaffBookingsService } from './admin-staff-bookings.service';
-import { AssignStaffDto, ListAssignableBookingsQueryDto, UnassignStaffQueryDto } from './dto/admin-staff-rules.dto';
+import { AssignStaffDto, RequireStaffDto, ListAssignableBookingsQueryDto, UnassignStaffQueryDto } from './dto/admin-staff-rules.dto';
 
 @ApiTags('admin-staff')
 @ApiBearerAuth()
@@ -33,6 +33,13 @@ export class AdminStaffBookingsController {
   @ApiOperation({ summary: 'ADMIN-10: Tự gán theo rule khu vực' })
   autoAssign(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
     return this.svc.autoAssign(id, requestContext(req));
+  }
+
+  @Post(':id/require-staff')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'HAND-03: Bắt buộc nhân viên kiểm định cho đơn đang tự bàn giao' })
+  requireStaff(@Param('id') id: string, @Body() dto: RequireStaffDto, @Req() req: AuthenticatedRequest) {
+    return this.svc.requireStaff(id, dto.reason, requestContext(req));
   }
 
   @Delete(':id/assign')

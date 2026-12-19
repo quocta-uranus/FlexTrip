@@ -5,7 +5,9 @@ import { AuditService } from '../../audit/audit.service';
 import { paginate, skipTake } from '../../../common/dto/pagination.dto';
 import { toNumber } from '../../../common/money.util';
 import { RequestContext } from '../../../common/request-context';
-import { ListAdminListingsQueryDto, ListingTab, ModerateAction, ModerateListingDto } from './dto/admin-listings.dto';
+import {
+  ListAdminListingsQueryDto, ListingTab, ModerateAction, ModerateListingDto, ReviewHighValueDto,
+} from './dto/admin-listings.dto';
 
 const { ACTIVE, INACTIVE, DRAFT, SUSPENDED, REMOVED } = ListingStatus;
 
@@ -26,6 +28,13 @@ const OPEN = { status: ListingFlagStatus.OPEN };
 
 function tabWhere(tab: ListingTab): Prisma.ListingWhereInput {
   if (tab === 'FLAGGED') return { status: { not: REMOVED }, flags: { some: OPEN } };
+  if (tab === 'PENDING_HIGH_VALUE')
+    return {
+      status: { notIn: [REMOVED, SUSPENDED] },
+      isHighValue: true,
+      highValueApprovedAt: null,
+      NOT: { conditionCommitmentUrls: { equals: [] } },
+    };
   if (tab === 'ALL') return {};
   return { status: tab };
 }
@@ -33,6 +42,7 @@ function tabWhere(tab: ListingTab): Prisma.ListingWhereInput {
 const LIST_SELECT = {
   id: true, title: true, price: true, currency: true, location: true, category: true,
   imageUrls: true, status: true, createdAt: true,
+  marketValue: true, isHighValue: true, highValueApprovedAt: true, conditionCommitmentUrls: true, conditionVerifiedBy: true,
   provider: { select: { id: true, name: true } },
   flags: { where: OPEN, orderBy: { createdAt: 'desc' as const }, take: 1, select: { reason: true, createdAt: true } },
   _count: { select: { flags: { where: OPEN } } },
@@ -66,6 +76,8 @@ export class AdminListingsService {
       rows.map((l) => ({
         id: l.id, title: l.title, price: toNumber(l.price), currency: l.currency, location: l.location,
         category: l.category, imageUrl: l.imageUrls[0] ?? null, status: l.status, provider: l.provider,
+        marketValue: toNumber(l.marketValue), isHighValue: l.isHighValue, highValueApprovedAt: l.highValueApprovedAt,
+        conditionCommitmentUrls: l.conditionCommitmentUrls, conditionVerifiedBy: l.conditionVerifiedBy,
         openFlagsCount: l._count.flags, latestFlag: l.flags[0] ?? null, createdAt: l.createdAt,
       })),
       total,
@@ -140,6 +152,49 @@ export class AdminListingsService {
         });
       }
       return { id, status, flagsUpdated };
+    });
+  }
+  /** Thiết bị mức CAO chỉ được đăng sau khi Admin duyệt hồ sơ cam kết tình trạng. */
+  async reviewHighValue(id: string, dto: ReviewHighValueDto, ctx: RequestContext) {
+    return this.prisma.$transaction(async (tx) => {
+      const l = await tx.listing.findUnique({
+        where: { id },
+        select: {
+          title: true, providerId: true, isHighValue: true, highValueApprovedAt: true,
+          conditionCommitmentUrls: true, conditionVerifiedBy: true,
+        },
+      });
+      if (!l) throw new NotFoundException({ code: 'LISTING_NOT_FOUND', message: 'Không tìm thấy tin đăng.' });
+      if (!l.isHighValue)
+        throw new ConflictException({ code: 'NOT_HIGH_VALUE', message: 'Tin này không thuộc mức giá trị cao.' });
+      if (l.highValueApprovedAt)
+        throw new ConflictException({ code: 'ALREADY_APPROVED', message: 'Hồ sơ đã được duyệt.' });
+      if (!l.conditionCommitmentUrls.length || !l.conditionVerifiedBy?.trim())
+        throw new ConflictException({ code: 'COMMITMENT_MISSING', message: 'Provider chưa nộp đủ hồ sơ cam kết.' });
+
+      const approve = dto.decision === 'APPROVE';
+      if (approve)
+        await tx.listing.update({
+          where: { id },
+          data: { highValueApprovedAt: new Date(), highValueApprovedById: ctx.actorId },
+        });
+      await this.audit.log(tx, ctx, {
+        action: approve ? 'LISTING_HIGH_VALUE_APPROVED' : 'LISTING_HIGH_VALUE_REJECTED',
+        entityType: 'Listing', entityId: id,
+        before: { approved: false }, after: { approved: approve, note: dto.note ?? null },
+      });
+      await tx.notification.create({
+        data: {
+          userId: l.providerId,
+          type: 'SYSTEM',
+          title: approve ? 'Hồ sơ cam kết đã được duyệt' : 'Hồ sơ cam kết bị từ chối',
+          body: approve
+            ? `Hồ sơ cam kết của "${l.title}" đã được duyệt, bạn có thể đăng tin.`
+            : `Hồ sơ cam kết của "${l.title}" bị từ chối. Lý do: ${dto.note}. Vui lòng bổ sung hồ sơ.`,
+          data: { listingId: id },
+        },
+      });
+      return { id, approved: approve };
     });
   }
 }

@@ -21,17 +21,21 @@ const TYPE_META: Record<NotificationType, { icon: string; background: string }> 
   REVIEW: { icon: '⭐', background: '#fefce8' },
 };
 
-export function getNotificationHref(notification: AppNotification, isProvider: boolean, isStaff = false) {
+export function getNotificationHref(notification: AppNotification, isProvider: boolean, isStaff = false, isAdmin = false) {
   const data = notification.data ?? {};
   const bookingId = typeof data.bookingId === 'string' ? data.bookingId : null;
+  const disputeId = typeof data.disputeId === 'string' ? data.disputeId : null;
   const conversationId = typeof data.conversationId === 'string' ? data.conversationId : null;
   const ticketId = typeof data.ticketId === 'string' ? data.ticketId : null;
 
+  // Admin chỉ nhận thông báo tranh chấp; mở thẳng hồ sơ thay vì trang đơn thuê của khách.
+  if (isAdmin && disputeId) return `/admin/04-disputes-refunds/${disputeId}`;
   if (notification.type === 'BOOKING') {
     // Staff are not a party to the order, so the traveler/provider pages would only say "not found" or "no permission".
     if (isStaff) return bookingId ? `/staff/bookings/${bookingId}` : '/staff/bookings';
     // A single booking page serves both sides; without a booking id fall back to the matching list.
-    if (bookingId) return `/bookings/${bookingId}`;
+    // Thông báo khiếu nại mở thẳng khung khiếu nại để người nhận mở đơn và phản hồi.
+    if (bookingId) return disputeId ? `/bookings/${bookingId}#khieu-nai` : `/bookings/${bookingId}`;
     const forProvider = notification.audience ? notification.audience === 'PROVIDER' : isProvider;
     return forProvider ? '/dashboard/bookings' : '/bookings';
   }
@@ -53,9 +57,10 @@ export function useOpenNotification(isProvider: boolean) {
   const router = useRouter();
   const { isDual, setMode } = useAppMode();
   const isStaff = useAuthStore((s) => s.user?.roles?.includes('STAFF') ?? false);
+  const isAdmin = useAuthStore((s) => s.user?.roles?.includes('ADMIN') ?? false);
   return (notification: AppNotification) => {
     if (isDual && notification.audience) setMode(notification.audience === 'PROVIDER' ? 'provider' : 'traveler');
-    router.push(getNotificationHref(notification, isProvider, isStaff));
+    router.push(getNotificationHref(notification, isProvider, isStaff, isAdmin));
   };
 }
 

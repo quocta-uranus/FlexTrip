@@ -34,7 +34,14 @@ export class ResolveDisputeDto {
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive()
   refundAmount?: number;
 
-  @ApiPropertyOptional({ description: 'VND trừ từ ví traveler và trả cho provider, chỉ khi outcome = RESOLVED' })
+  @ApiPropertyOptional({ description: 'VND bồi thường cho provider: trừ vào cọc bảo đảm, phần vượt cọc ghi công nợ. Chỉ khi outcome = RESOLVED' })
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive()
   penaltyAmount?: number;
+}
+
+export class UpdateDisputeExcessDto {
+  @ApiProperty({ enum: ['PAID', 'WAIVED'] }) @IsIn(['PAID', 'WAIVED'])
+  status!: 'PAID' | 'WAIVED';
+
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) note?: string;
 }

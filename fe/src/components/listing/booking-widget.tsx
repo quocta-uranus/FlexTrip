@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Check, Clock, Info, Loader2, Minus, Plus, ShoppingBag, Store, Truck } from 'lucide-react';
 import { availabilityApi } from '@/lib/api/client';
 import { useAddToCart } from '@/hooks/useCart';
+import { useDepositEstimate } from '@/hooks/useListings';
 import type { Listing } from '@/types/listing';
 import { useAuthStore } from '@/store/auth.store';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
@@ -63,6 +64,8 @@ export function BookingWidget({ listing }: Props) {
   const daysOk = rentalDays > 0 && !daysTooFew && !daysTooMany;
 
   const subtotal = price * quantity * Math.max(rentalDays, 0);
+  const { data: depositEstimate } = useDepositEstimate(listing.id, quantity);
+  const securityDeposit = depositEstimate?.securityDeposit ?? 0;
   const deposit = subtotal * depositRate;
 
   // Same check the server runs when the order is created, so what is promised here is what the order will accept.
@@ -296,6 +299,12 @@ export function BookingWidget({ listing }: Props) {
                 <span>Còn lại, trả sau khi chủ duyệt đơn</span>
                 <span>{formatMoney(subtotal - deposit)}</span>
               </div>
+            </div>
+          )}
+          {securityDeposit > 0 && (
+            <div className="flex justify-between gap-3 px-1 text-xs text-slate-500">
+              <span>Cọc bảo đảm (hoàn lại sau khi trả đồ)</span>
+              <span className="font-medium text-ink">{formatMoney(securityDeposit)}</span>
             </div>
           )}
         </div>

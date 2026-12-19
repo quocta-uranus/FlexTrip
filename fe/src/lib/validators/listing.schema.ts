@@ -21,7 +21,9 @@ export const listingSchema = z.object({
   longitude: z.coerce.number().optional(),
   penaltyRules: z.array(penaltyRuleSchema).optional(),
   conditionNote: z.string().optional(),
-  marketValue: z.coerce.number().optional(),
+  marketValue: z.coerce.number({ error: 'Nhập giá trị thị trường' }).positive('Giá trị thị trường phải lớn hơn 0'),
+  conditionCommitmentUrls: z.array(z.string().url()).default([]),
+  conditionVerifiedBy: z.string().max(500).optional(),
 });
 
 export type ListingInput = z.infer<typeof listingSchema>;

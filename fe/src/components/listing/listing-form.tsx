@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { listingSchema, type ListingInput } from '@/lib/validators/listing.schema';
 import { ImageUploader } from '@/components/listing/image-uploader';
+import { useValueTiers } from '@/hooks/useListings';
 import { AiDescriptionPanel } from '@/components/listing/AiDescriptionPanel';
 import { PriceSuggestionCard } from '@/components/pricing/PriceSuggestionCard';
 import { AutoAdjustSettings } from '@/components/pricing/AutoAdjustSettings';
@@ -74,13 +75,13 @@ function Field({ label, error, required, hint, children }: {
   );
 }
 
-// Edit sends null to clear marketValue, create just omits it
-function toPayload(data: ListingInput, mode: 'create' | 'edit') {
-  const marketValue = data.marketValue && data.marketValue > 0 ? data.marketValue : undefined;
+function toPayload(data: ListingInput) {
   return {
     ...data,
     conditionNote: data.conditionNote?.trim() || undefined,
-    marketValue: mode === 'edit' ? (marketValue ?? null) : marketValue,
+    marketValue: data.marketValue,
+    conditionCommitmentUrls: data.conditionCommitmentUrls ?? [],
+    conditionVerifiedBy: data.conditionVerifiedBy?.trim() || undefined,
     penaltyRules: data.penaltyRules ?? [],
   };
 }
@@ -102,8 +103,10 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
   const [aiImprovements, setAiImprovements] = useState<string[]>([]);
   const [invalidSubmit, setInvalidSubmit] = useState(false);
   const [openPenalty, setOpenPenalty] = useState<number | null>(null);
+  const [commitmentUrls, setCommitmentUrls] = useState<string[]>([]);
+  const { data: tiers } = useValueTiers();
 
-  const { register, handleSubmit, setValue, watch, reset, control, formState: { errors } } = useForm<ListingInput>({
+  const { register, handleSubmit, setValue, setError, watch, reset, control, formState: { errors } } = useForm<ListingInput>({
     resolver: zodResolver(listingSchema) as never,
     defaultValues: { currency: 'VND', amenities: [], imageUrls: [], penaltyRules: [] },
   });
@@ -128,7 +131,10 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
       penaltyRules: Array.isArray(listing.penaltyRules) ? listing.penaltyRules : [],
       conditionNote: listing.conditionNote ?? '',
       marketValue: listing.marketValue ? Number(listing.marketValue) : undefined,
+      conditionCommitmentUrls: listing.conditionCommitmentUrls ?? [],
+      conditionVerifiedBy: listing.conditionVerifiedBy ?? '',
     });
+    setCommitmentUrls(listing.conditionCommitmentUrls ?? []);
     setAmenities(listing.amenities);
     setImageUrls(listing.imageUrls);
   }, [listing, reset]);
@@ -139,6 +145,9 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
   const watchDescription = watch('description') ?? '';
   const watchPrice = Number(watch('price')) || 0;
   const watchPenalties = watch('penaltyRules') ?? [];
+  const watchMarketValue = Number(watch('marketValue')) || 0;
+  const isHighTier = !!tiers && watchMarketValue >= tiers.high;
+  const isMidTier = !!tiers && !isHighTier && watchMarketValue >= tiers.mid;
 
   function toggleAmenity(a: string) {
     const next = amenities.includes(a) ? amenities.filter((x) => x !== a) : [...amenities, a];
@@ -208,7 +217,14 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
       <div className={`${PAGE_WIDTH} pb-8`}>
         <form
           onSubmit={handleSubmit(
-            (data) => { setInvalidSubmit(false); onSubmit(toPayload(data, mode)); },
+            (data) => { setInvalidSubmit(false); 
+              const highValue = tiers && data.marketValue >= tiers.high;
+              if (highValue && !(data.conditionCommitmentUrls?.length && data.conditionVerifiedBy?.trim())) {
+                setError('conditionVerifiedBy', { message: 'Thiết bị giá trị cao cần ảnh hồ sơ cam kết và bên xác nhận' });
+                setInvalidSubmit(true);
+                return;
+              }
+              onSubmit(toPayload(data)); },
             () => {
               setInvalidSubmit(true);
               requestAnimationFrame(() =>
@@ -434,11 +450,41 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
 
               <Field
                 label="Giá trị thị trường (VND)"
+                required
                 error={errors.marketValue?.message}
-                hint="Nếu ≥ 5.000.000 ₫, hợp đồng được đánh dấu Giá trị cao và thêm điều khoản bảo hiểm."
+                hint={
+                  tiers
+                    ? `Quyết định mức cọc bảo đảm. Từ ${tiers.mid.toLocaleString('vi-VN')} ₫ cần nhân viên kiểm định khi giao nhận; từ ${tiers.high.toLocaleString('vi-VN')} ₫ cần hồ sơ cam kết và Admin duyệt trước khi đăng.`
+                    : 'Quyết định mức cọc bảo đảm khách phải đóng.'
+                }
               >
                 <input {...moneyInput('marketValue')} placeholder="VD: 3500000" className={inputCls} />
               </Field>
+              {(isMidTier || isHighTier) && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                  {isHighTier ? 'Mức giá trị CAO' : 'Mức giá trị TRUNG BÌNH'}
+                  {isHighTier ? ': tin chỉ được đăng sau khi Admin duyệt hồ sơ cam kết bên dưới.' : ': đơn thuê sẽ có nhân viên kiểm định.'}
+                </p>
+              )}
+              {isHighTier && (
+                <div className="space-y-3 rounded-xl border border-amber-200 p-4">
+                  <p className="text-sm font-medium text-slate-700">Hồ sơ cam kết tình trạng</p>
+                  <p className="text-xs text-slate-400">
+                    Ảnh hóa đơn mua, tem/số serial và tình trạng thực tế. Hồ sơ được gắn vào hợp đồng làm căn cứ tình trạng ban đầu khi có tranh chấp.
+                  </p>
+                  <ImageUploader
+                    urls={commitmentUrls.filter(Boolean)}
+                    onChange={(urls) => { setCommitmentUrls(urls); setValue('conditionCommitmentUrls', urls, { shouldValidate: true }); }}
+                  />
+                  <Field
+                    label="Bên thứ ba xác nhận"
+                    error={errors.conditionVerifiedBy?.message}
+                    hint="VD: cửa hàng đã bán thiết bị, trung tâm bảo hành (tên và số điện thoại)."
+                  >
+                    <input {...register('conditionVerifiedBy')} placeholder="Tên đơn vị xác nhận" className={inputCls} />
+                  </Field>
+                </div>
+              )}
               </div>
 
               <div>

@@ -41,3 +41,29 @@ export function useOpenLateReturnDispute(id: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
   });
 }
+
+export function useRequireStaff(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) => adminApi.staff.requireStaff(id, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: KEY });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'staff'] });
+    },
+  });
+}
+
+export function useDemoToolsEnabled() {
+  return useQuery({ queryKey: ['dev-tools', 'status'], queryFn: () => adminApi.devTools.status(), staleTime: 60_000, retry: false });
+}
+
+export function useSettleNow(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => adminApi.devTools.settleNow(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: KEY });
+      queryClient.invalidateQueries({ queryKey: ['admin'] });
+    },
+  });
+}

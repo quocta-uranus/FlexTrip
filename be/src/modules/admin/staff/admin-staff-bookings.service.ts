@@ -1,16 +1,18 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { BookingStatus, NotificationType, Prisma, Role, UserStatus } from '@prisma/client';
+import { BookingStatus, HandoverMode, NotificationType, Prisma, Role, UserStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { paginate, skipTake } from '../../../common/dto/pagination.dto';
 import { normalizeVi } from '../../../common/text.util';
 import { RequestContext } from '../../../common/request-context';
 import { bookingCode, bookingCodeTail } from '../../../common/booking-code.util';
+import { computeInspectionFee } from '../../payments/staff-earnings.util';
 import { AdminStaffService, OPEN_BOOKING_STATUSES } from './admin-staff.service';
 import { AssignStaffDto, ListAssignableBookingsQueryDto } from './dto/admin-staff-rules.dto';
 
 const BOOKING_SELECT = {
-  id: true, status: true, startDate: true, endDate: true, assignedStaffId: true, checkedInAt: true, createdAt: true,
+  id: true, status: true, startDate: true, endDate: true, assignedStaffId: true, checkedInAt: true, createdAt: true, handoverMode: true, handoverReason: true, deliveryMethod: true,
+  payment: { select: { rentalAmount: true, rentalPaidAt: true } },
   listing: { select: { id: true, title: true, location: true, providerId: true } },
   traveler: { select: { id: true, name: true } },
   assignedStaff: { select: { id: true, name: true, staffProfile: { select: { employeeCode: true } } } },
@@ -18,7 +20,7 @@ const BOOKING_SELECT = {
 type BookingRow = Prisma.BookingGetPayload<{ select: typeof BOOKING_SELECT }>;
 
 const toItem = (b: BookingRow) => ({
-  id: b.id, status: b.status, createdAt: b.createdAt, startDate: b.startDate, endDate: b.endDate, listing: b.listing, traveler: b.traveler,
+  id: b.id, status: b.status, createdAt: b.createdAt, handoverMode: b.handoverMode, handoverReason: b.handoverReason, startDate: b.startDate, endDate: b.endDate, listing: b.listing, traveler: b.traveler,
   assignedStaff: b.assignedStaff
     ? { id: b.assignedStaff.id, name: b.assignedStaff.name, employeeCode: b.assignedStaff.staffProfile?.employeeCode ?? null }
     : null,
@@ -69,6 +71,8 @@ export class AdminStaffBookingsService {
     const where: Prisma.BookingWhereInput = {
       ...(q.assigned === true ? { assignedStaffId: { not: null } } : q.assigned === false ? { assignedStaffId: null } : {}),
       ...(q.staffId ? { assignedStaffId: q.staffId } : {}),
+      // Đơn tự bàn giao không cần Staff nên không nằm trong hàng chờ gán (đơn cũ chưa có chế độ coi như cần Staff)
+      AND: [{ OR: [{ handoverMode: null }, { handoverMode: HandoverMode.STAFF }] }],
       ...(q.status ? { status: q.status } : { status: { in: OPEN_BOOKING_STATUSES } }),
       ...(search
         ? { OR: [{ id: search }, ...(codeTail ? [{ id: { endsWith: codeTail } }] : []), { listing: { title: contains(search) } }, { listing: { location: contains(search) } }] }
@@ -86,7 +90,44 @@ export class AdminStaffBookingsService {
     if (!b) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Không tìm thấy booking.' });
     if (!OPEN_BOOKING_STATUSES.includes(b.status))
       throw new ConflictException({ code: 'BOOKING_NOT_ASSIGNABLE', message: `Đơn thuê ở trạng thái ${b.status} không thể phân công.` });
+    if (b.handoverMode === HandoverMode.SELF)
+      throw new ConflictException({
+        code: 'SELF_HANDOVER_BOOKING',
+        message: 'Đơn này hai bên tự bàn giao. Muốn gán nhân viên, hãy chuyển đơn sang chế độ có nhân viên kiểm định trước.',
+      });
     return b;
+  }
+
+  /** Admin ép đơn tự bàn giao sang có Staff (chỉ khi chưa bàn giao). Không có chiều ngược lại. */
+  async requireStaff(id: string, reasonInput: string | undefined, ctx: RequestContext) {
+    return this.prisma.$transaction(async (tx) => {
+      const b = await tx.booking.findUnique({ where: { id }, select: BOOKING_SELECT });
+      if (!b) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Không tìm thấy booking.' });
+      if (b.status !== BookingStatus.CONFIRMED || b.checkedInAt)
+        throw new ConflictException({ code: 'BOOKING_NOT_ASSIGNABLE', message: 'Chỉ đổi chế độ khi đơn đã xác nhận và chưa bàn giao.' });
+      if (b.handoverMode === HandoverMode.STAFF) return toItem(b);
+      const reason = requireReason(reasonInput);
+      // Khách đã trả nốt thì không còn lúc nào thu phí kiểm định; Staff chỉ nhận phần B từ sàn
+      const inspectionFee = b.payment && !b.payment.rentalPaidAt
+        ? (await computeInspectionFee(tx, { listingId: b.listing.id, deliveryMethod: b.deliveryMethod, rental: Number(b.payment.rentalAmount) })).inspectionFee
+        : 0;
+      const updated = await tx.booking.update({
+        where: { id },
+        data: { handoverMode: HandoverMode.STAFF, requireStaffOverride: true, handoverReason: `Admin yêu cầu nhân viên kiểm định: ${reason}`, handoverSubmittedAt: null, inspectionFee },
+        select: BOOKING_SELECT,
+      });
+      await tx.notification.createMany({
+        data: [b.traveler.id, b.listing.providerId].map((userId) => ({
+          userId, type: NotificationType.BOOKING, title: 'Đơn chuyển sang có nhân viên kiểm định',
+          body: `Đơn thuê "${b.listing.title}" sẽ có nhân viên kiểm định tham gia giao nhận. Lý do: ${reason}`, data: { bookingId: id },
+        })),
+      });
+      await this.audit.log(tx, ctx, {
+        action: 'BOOKING_STAFF_REQUIRED', entityType: 'Booking', entityId: id,
+        before: { handoverMode: b.handoverMode }, after: { handoverMode: HandoverMode.STAFF, reason },
+      });
+      return toItem(updated);
+    });
   }
 
   async assign(id: string, dto: AssignStaffDto, ctx: RequestContext) {

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { BookingStatus, ListingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { readConfig } from '../system-config/read-config';
 import {
   BlockDatesDto,
   RentalConfigDto,
@@ -28,9 +29,17 @@ export interface AvailabilityCheckResult {
     | 'MAX_RENTAL_DAYS';
 }
 
+const DAY_MS = 86_400_000;
+
 @Injectable()
 export class AvailabilityService {
   constructor(private readonly prisma: PrismaService) {}
+
+  // Mỗi đơn chiếm chỗ thêm các ngày đệm sau ngày trả để thiết bị kịp kiểm tra, vệ sinh trước đơn kế tiếp
+  private async bufferMs(db: Pick<Prisma.TransactionClient, 'systemConfig'>): Promise<number> {
+    const { rental_buffer_days } = await readConfig(db, ['rental_buffer_days'] as const);
+    return rental_buffer_days * DAY_MS;
+  }
 
   // ─── Public: get blocked + booked dates in range ──────────────────────────
 
@@ -42,6 +51,7 @@ export class AvailabilityService {
 
     if (fromDate > toDate) throw new BadRequestException('from phải trước to');
 
+    const buf = await this.bufferMs(this.prisma);
     const [manualBlocks, activeBookings, activeHolds, listing] = await Promise.all([
       this.prisma.listingAvailability.findMany({
         where: {
@@ -63,7 +73,7 @@ export class AvailabilityService {
             },
           ],
           startDate: { lte: toDate },
-          endDate: { gte: fromDate },
+          endDate: { gte: new Date(fromDate.getTime() - buf) },
         },
         select: { startDate: true, endDate: true, quantity: true },
       }),
@@ -99,7 +109,7 @@ export class AvailabilityService {
       }
     };
 
-    for (const b of activeBookings) addOccupancy(new Date(b.startDate), new Date(b.endDate), b.quantity);
+    for (const b of activeBookings) addOccupancy(new Date(b.startDate), new Date(new Date(b.endDate).getTime() + buf), b.quantity);
     for (const h of activeHolds)    addOccupancy(new Date(h.startDate), new Date(h.endDate), h.quantity);
 
     const totalQty = listing!.quantity;
@@ -157,6 +167,7 @@ export class AvailabilityService {
     if (blocked) return { available: false, reason: 'BLOCKED_DATE' };
 
     // ── Day-level occupancy check ─────────────────────────────────────────
+    const buf = await this.bufferMs(prisma);
     // Fetch all active bookings that overlap with the requested range
     const overlappingBookings = await prisma.booking.findMany({
       where: {
@@ -168,8 +179,8 @@ export class AvailabilityService {
             holdExpiresAt: { gt: new Date() },
           },
         ],
-        startDate: { lte: endDate },
-        endDate: { gte: startDate },
+        startDate: { lte: new Date(endDate.getTime() + buf) },
+        endDate: { gte: new Date(startDate.getTime() - buf) },
       },
       select: { startDate: true, endDate: true, quantity: true },
     });
@@ -191,9 +202,10 @@ export class AvailabilityService {
     const occupancy: Record<string, number> = {};
     const dayMs = 86_400_000;
 
-    const addOccupancy = (s: Date, e: Date, qty: number) => {
+    // Đơn đang có chiếm thêm ngày đệm, và đơn mới cũng cần chừa đệm trước đơn sau nó
+    const addOccupancy = (s: Date, e: Date, qty: number, clipMs = 0) => {
       const cur = new Date(Math.max(s.getTime(), startDate.getTime()));
-      const end = new Date(Math.min(e.getTime(), endDate.getTime()));
+      const end = new Date(Math.min(e.getTime(), endDate.getTime() + clipMs));
       while (cur <= end) {
         const key = cur.toISOString().slice(0, 10);
         occupancy[key] = (occupancy[key] ?? 0) + qty;
@@ -201,7 +213,7 @@ export class AvailabilityService {
       }
     };
 
-    for (const b of overlappingBookings) addOccupancy(new Date(b.startDate), new Date(b.endDate), b.quantity);
+    for (const b of overlappingBookings) addOccupancy(new Date(b.startDate), new Date(new Date(b.endDate).getTime() + buf), b.quantity, buf);
     for (const h of overlappingHolds)    addOccupancy(new Date(h.startDate), new Date(h.endDate), h.quantity);
 
     const peakOccupied = Object.values(occupancy).length > 0
@@ -254,6 +266,7 @@ export class AvailabilityService {
     if (blocked) return { available: false, reason: 'BLOCKED_DATE' };
 
     // ── Day-level occupancy check (excluding this booking) ────────────────
+    const buf = await this.bufferMs(prisma);
     const overlappingBookings = await prisma.booking.findMany({
       where: {
         listingId: booking.listingId,
@@ -264,8 +277,8 @@ export class AvailabilityService {
             holdExpiresAt: { gt: new Date() },
           },
         ],
-        startDate: { lte: endDate },
-        endDate: { gte: startDate },
+        startDate: { lte: new Date(endDate.getTime() + buf) },
+        endDate: { gte: new Date(startDate.getTime() - buf) },
         id: { not: bookingId }, // exclude the booking being modified
       },
       select: { startDate: true, endDate: true, quantity: true },
@@ -284,9 +297,10 @@ export class AvailabilityService {
     const occupancy: Record<string, number> = {};
     const dayMs = 86_400_000;
 
-    const addOccupancy = (s: Date, e: Date, qty: number) => {
+    // Đơn đang có chiếm thêm ngày đệm, và đơn mới cũng cần chừa đệm trước đơn sau nó
+    const addOccupancy = (s: Date, e: Date, qty: number, clipMs = 0) => {
       const cur = new Date(Math.max(s.getTime(), startDate.getTime()));
-      const end = new Date(Math.min(e.getTime(), endDate.getTime()));
+      const end = new Date(Math.min(e.getTime(), endDate.getTime() + clipMs));
       while (cur <= end) {
         const key = cur.toISOString().slice(0, 10);
         occupancy[key] = (occupancy[key] ?? 0) + qty;
@@ -294,7 +308,7 @@ export class AvailabilityService {
       }
     };
 
-    for (const b of overlappingBookings) addOccupancy(new Date(b.startDate), new Date(b.endDate), b.quantity);
+    for (const b of overlappingBookings) addOccupancy(new Date(b.startDate), new Date(new Date(b.endDate).getTime() + buf), b.quantity, buf);
     for (const h of overlappingHolds)    addOccupancy(new Date(h.startDate), new Date(h.endDate), h.quantity);
 
     const peakOccupied = Object.values(occupancy).length > 0

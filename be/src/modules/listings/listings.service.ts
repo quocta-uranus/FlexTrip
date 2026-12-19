@@ -16,10 +16,13 @@ import {
 } from '@prisma/client';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { ConfigService } from '@nestjs/config';
+import { readConfig } from '../system-config/read-config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { uploadImage, deleteFromSupabase } from '../../common/upload.util';
 import { buildSupportedCitySuggestions } from './location-suggestions';
 import { locationSearchTerm } from '../../common/supported-cities';
+import { loadTierThresholds, valueTierOf } from './value-tier.util';
+import { computeSecurityDeposit } from '../booking/security-deposit.util';
 import {
   CreateListingDto,
   UpdateListingDto,
@@ -37,7 +40,6 @@ const ADMIN_LOCKED: ListingStatus[] = [
   ListingStatus.SUSPENDED,
   ListingStatus.REMOVED,
 ];
-const HIGH_VALUE_THRESHOLD = 5_000_000;
 
 @Injectable()
 export class ListingsService {
@@ -73,8 +75,8 @@ export class ListingsService {
   // ─── CRUD ─────────────────────────────────────────────────────────────────
 
   async create(providerId: string, dto: CreateListingDto) {
-    const isHighValue =
-      dto.marketValue != null && dto.marketValue >= HIGH_VALUE_THRESHOLD;
+    const thresholds = await loadTierThresholds(this.prisma);
+    const isHighValue = valueTierOf(dto.marketValue, thresholds) === 'HIGH';
     const { penaltyRules, marketValue, ...rest } = dto;
     return this.prisma.listing.create({
       data: {
@@ -91,6 +93,24 @@ export class ListingsService {
         providerId,
       },
     });
+  }
+
+  async depositEstimate(id: string, quantity: number) {
+    const listing = await this.prisma.listing.findUnique({
+      where: { id, status: ListingStatus.ACTIVE },
+      select: { price: true, marketValue: true },
+    });
+    if (!listing) throw new NotFoundException('Không tìm thấy tin đăng.');
+    const securityDeposit = await computeSecurityDeposit(this.prisma, {
+      marketValue: listing.marketValue?.toNumber() ?? null,
+      unitPrice: listing.price.toNumber(),
+      quantity,
+    });
+    return { securityDeposit };
+  }
+
+  valueTiers() {
+    return loadTierThresholds(this.prisma);
   }
 
   async findAll(params: PublicListingsQueryDto = {}) {
@@ -161,18 +181,19 @@ export class ListingsService {
       const rentalDays =
         Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1;
 
+      const { rental_buffer_days: bufferDays } = await readConfig(this.prisma, ['rental_buffer_days'] as const);
       const unavailable = await this.prisma.$queryRaw<{ id: string }[]>`
         WITH days AS (
           SELECT generate_series(${params.dateFrom}::date, ${params.dateTo}::date, '1 day'::interval)::date AS d
         ),
         active_occupants AS (
-          SELECT "listingId", "startDate", "endDate", quantity
+          SELECT "listingId", "startDate", ("endDate" + ${bufferDays}::int) AS "endDate", quantity
           FROM "Booking"
           WHERE (
             status IN ('PENDING_APPROVAL', 'CONFIRMED', 'IN_PROGRESS')
             OR (status = 'PENDING_PAYMENT' AND "holdExpiresAt" > NOW())
           )
-            AND "startDate" <= ${params.dateTo}::date AND "endDate" >= ${params.dateFrom}::date
+            AND "startDate" <= ${params.dateTo}::date AND ("endDate" + ${bufferDays}::int) >= ${params.dateFrom}::date
           UNION ALL
           SELECT "listingId", "startDate", "endDate", quantity
           FROM "CartItem"
@@ -411,15 +432,28 @@ export class ListingsService {
   }
 
   async update(id: string, providerId: string, dto: UpdateListingDto) {
-    await this.assertOwner(id, providerId);
+    const current = await this.assertOwner(id, providerId);
     const { penaltyRules, marketValue, price, ...rest } = dto;
     const data: Prisma.ListingUpdateInput = { ...rest };
     if (price !== undefined) data.price = new Prisma.Decimal(price);
-    if (marketValue !== undefined) {
-      data.marketValue =
-        marketValue != null ? new Prisma.Decimal(marketValue) : null;
-      data.isHighValue =
-        marketValue != null && marketValue >= HIGH_VALUE_THRESHOLD;
+
+    // marketValue không còn xóa được; null từ client cũ coi như không gửi
+    const newValue = marketValue ?? undefined;
+    let isHighValue = current.isHighValue;
+    if (newValue !== undefined) {
+      isHighValue = valueTierOf(newValue, await loadTierThresholds(this.prisma)) === 'HIGH';
+      data.marketValue = new Prisma.Decimal(newValue);
+      data.isHighValue = isHighValue;
+    }
+
+    // Đổi hồ sơ cam kết hoặc đẩy giá trị lên mức CAO thì Admin phải duyệt lại; tin đang đăng bị ẩn cho tới lúc đó
+    const commitmentChanged =
+      dto.conditionCommitmentUrls !== undefined || dto.conditionVerifiedBy !== undefined;
+    const becameHigh = isHighValue && !current.isHighValue;
+    if (commitmentChanged || becameHigh) {
+      data.highValueApprovedAt = null;
+      data.highValueApprovedById = null;
+      if (isHighValue && current.status === ListingStatus.ACTIVE) data.status = ListingStatus.INACTIVE;
     }
     if (penaltyRules !== undefined) {
       data.penaltyRules = (penaltyRules ??
@@ -468,6 +502,7 @@ export class ListingsService {
     if (listing.status !== ListingStatus.INACTIVE) {
       throw new BadRequestException('Chỉ có thể khôi phục tin đang tạm ẩn.');
     }
+    this.assertHighValueApproved(listing);
     return this.prisma.listing.update({
       where: { id },
       data: { status: ListingStatus.ACTIVE },
@@ -475,7 +510,8 @@ export class ListingsService {
   }
 
   async publish(id: string, providerId: string) {
-    await this.assertOwner(id, providerId);
+    const listing = await this.assertOwner(id, providerId);
+    this.assertHighValueApproved(listing);
     return this.prisma.listing.update({
       where: { id },
       data: { status: ListingStatus.ACTIVE },
@@ -510,19 +546,18 @@ export class ListingsService {
   // ─── Bulk Upload ──────────────────────────────────────────────────────────
 
   async bulkCreate(providerId: string, rows: CreateListingDto[]) {
+    const thresholds = await loadTierThresholds(this.prisma);
     const created = await this.prisma.$transaction(
       rows.map((dto) => {
         const { penaltyRules, marketValue, price, ...rest } = dto;
-        const isHighValue =
-          marketValue != null && marketValue >= HIGH_VALUE_THRESHOLD;
+        const isHighValue = valueTierOf(marketValue, thresholds) === 'HIGH';
         return this.prisma.listing.create({
           data: {
             ...rest,
             currency: rest.currency ?? 'VND',
             amenities: rest.amenities ?? [],
             price: new Prisma.Decimal(price),
-            marketValue:
-              marketValue != null ? new Prisma.Decimal(marketValue) : null,
+            marketValue: new Prisma.Decimal(marketValue),
             penaltyRules: (penaltyRules ??
               null) as unknown as Prisma.InputJsonValue,
             isHighValue,
@@ -681,6 +716,26 @@ Trả về JSON thuần (không markdown):
       data: { listingId, reporterId, reason: dto.reason },
       select: { id: true, status: true, createdAt: true },
     });
+  }
+
+  // Thiết bị mức CAO chỉ được đăng khi có hồ sơ cam kết và Admin đã duyệt
+  private assertHighValueApproved(listing: {
+    isHighValue: boolean;
+    conditionCommitmentUrls: string[];
+    conditionVerifiedBy: string | null;
+    highValueApprovedAt: Date | null;
+  }) {
+    if (!listing.isHighValue) return;
+    if (!listing.conditionCommitmentUrls.length || !listing.conditionVerifiedBy?.trim())
+      throw new BadRequestException({
+        code: 'HIGH_VALUE_COMMITMENT_REQUIRED',
+        message: 'Thiết bị giá trị cao cần nộp hồ sơ cam kết tình trạng và bên xác nhận trước khi đăng.',
+      });
+    if (!listing.highValueApprovedAt)
+      throw new BadRequestException({
+        code: 'HIGH_VALUE_PENDING_APPROVAL',
+        message: 'Hồ sơ cam kết đang chờ Admin duyệt, tin chưa thể đăng.',
+      });
   }
 
   private async assertOwner(id: string, providerId: string) {

@@ -14,6 +14,7 @@ import {
   useListingFlags,
   useListingModerationStats,
   useModerateListing,
+  useReviewHighValue,
 } from "@/hooks/admin/use-admin-listings";
 import { formatDate, formatDateTime, formatVnd } from "@/lib/format";
 import { LISTING_STATUS_LABEL, type AdminListing, type ListingTab, type ModerateAction } from "@/types/admin";
@@ -28,7 +29,7 @@ const statusStyles: Record<string, { label: string; color: string; bg: string }>
 
 const categoryEmoji: Record<string, string> = CATEGORY_ICONS as Record<string, string>;
 
-const TABS: ListingTab[] = ["FLAGGED", "ACTIVE", "SUSPENDED", "REMOVED", "ALL"];
+const TABS: ListingTab[] = ["FLAGGED", "PENDING_HIGH_VALUE", "ACTIVE", "SUSPENDED", "REMOVED", "ALL"];
 
 const ACTION_LABEL: Record<ModerateAction, string> = {
   KEEP: "giữ tin",
@@ -163,7 +164,7 @@ export default function ModerateListingsPage() {
             className={`px-4 py-3 text-sm font-semibold transition-all ${tab === t ? "border-b-2 text-[#2a7bd9]" : "text-[#5a6b85] hover:text-[#0f1729]"}`}
             style={{ borderColor: tab === t ? "#2a7bd9" : "transparent" }}
           >
-            {t.charAt(0) + t.slice(1).toLowerCase()}
+            {t === "PENDING_HIGH_VALUE" ? "Chờ duyệt giá trị cao" : t.charAt(0) + t.slice(1).toLowerCase()}
             {t === "FLAGGED" && (
               <span className="ml-2 rounded-full px-2 py-0.5 text-xs" style={{ background: "rgba(239,68,68,0.2)", color: "#dc2626" }}>
                 {stats?.flagged ?? 0}
@@ -228,6 +229,7 @@ export default function ModerateListingsPage() {
                           {formatVnd(listing.price)}/ngày
                         </span>
                       </p>
+                      {listing.isHighValue && <HighValueReview listing={listing} />}
                       {listing.openFlagsCount > 0 && listing.latestFlag && (
                         <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3">
                           <div className="mb-1 flex items-center gap-2">
@@ -332,6 +334,73 @@ export default function ModerateListingsPage() {
       </Dialog>
 
       {toast.node}
+    </div>
+  );
+}
+
+function HighValueReview({ listing }: { listing: AdminListing }) {
+  const review = useReviewHighValue();
+  const toast = useAdminToast();
+  const [note, setNote] = useState("");
+  const approved = !!listing.highValueApprovedAt;
+  const submitted = listing.conditionCommitmentUrls.length > 0 && !!listing.conditionVerifiedBy;
+
+  function decide(decision: "APPROVE" | "REJECT") {
+    review.mutate(
+      { id: listing.id, decision, note: decision === "REJECT" ? note.trim() : undefined },
+      {
+        onSuccess: () => toast.success(decision === "APPROVE" ? "Đã duyệt hồ sơ" : "Đã từ chối hồ sơ"),
+        onError: toast.error,
+      },
+    );
+  }
+
+  return (
+    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+      {toast.node}
+      <p className="font-semibold text-amber-800">
+        Thiết bị giá trị cao · {listing.marketValue ? formatVnd(listing.marketValue) : "chưa khai giá trị"}
+        {approved && " · Đã duyệt hồ sơ"}
+      </p>
+      {!submitted && <p className="mt-1 text-amber-700">Provider chưa nộp đủ hồ sơ cam kết.</p>}
+      {submitted && (
+        <>
+          <p className="mt-1 text-amber-700">Bên xác nhận: {listing.conditionVerifiedBy}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {listing.conditionCommitmentUrls.map((u, i) => (
+              <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#2a7bd9] underline">
+                Hồ sơ {i + 1}
+              </a>
+            ))}
+          </div>
+          {!approved && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Lý do (bắt buộc khi từ chối)"
+                className="min-w-[14rem] flex-1 rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-sm outline-none"
+              />
+              <button
+                type="button"
+                disabled={review.isPending}
+                onClick={() => decide("APPROVE")}
+                className="rounded-full bg-green-600 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                Duyệt hồ sơ
+              </button>
+              <button
+                type="button"
+                disabled={review.isPending || !note.trim()}
+                onClick={() => decide("REJECT")}
+                className="rounded-full border border-red-300 px-4 py-1.5 text-sm font-semibold text-red-600 disabled:opacity-50"
+              >
+                Từ chối
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

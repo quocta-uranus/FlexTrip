@@ -370,7 +370,7 @@ export default function ListingCalendarPage() {
                 </div>
 
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs" style={{ color: '#5a6b85' }}>
-                  Đặt cọc cố định <strong>30%</strong> tổng tiền thuê cho mọi đơn.
+                  Khách trả trước cố định <strong>30%</strong> tiền thuê. Cọc bảo đảm tính riêng theo giá trị thiết bị và được hoàn cho khách nếu không có khiếu nại.
                 </p>
 
                 <button

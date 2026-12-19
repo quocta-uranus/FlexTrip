@@ -236,6 +236,31 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
       {/* Handover and return, side by side */}
       <Card className="border-0 shadow-sm ring-1 ring-[#e2e8f3]">
+        <CardContent className="space-y-3 p-4 text-sm">
+          <p className="font-bold text-[#0f1729]">Thu nhập dự kiến của đơn này</p>
+          <dl className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[#5a6b85]">Tiền công kiểm định (khách trả)</dt>
+              <dd className="shrink-0 font-semibold text-[#0f1729]">{Number(booking.inspectionFee ?? 0).toLocaleString('vi-VN')} VND</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[#5a6b85]">Thưởng 2% tiền thuê</dt>
+              <dd className="shrink-0 font-semibold text-[#0f1729]">{Math.round(Number(booking.totalPrice ?? 0) * 0.02).toLocaleString('vi-VN')} VND</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 rounded-lg bg-emerald-50 px-3 py-2">
+              <dt className="font-semibold text-emerald-800">Tổng dự kiến</dt>
+              <dd className="shrink-0 text-base font-bold text-emerald-700">{(Number(booking.inspectionFee ?? 0) + Math.round(Number(booking.totalPrice ?? 0) * 0.02)).toLocaleString('vi-VN')} VND</dd>
+            </div>
+          </dl>
+          <ul className="list-disc space-y-1 pl-5 text-xs text-[#5a6b85]">
+            <li className="text-amber-700">Chỉ được trả sau khi bạn xác nhận cả bàn giao lẫn nhận lại, và hết 48 giờ khiếu nại.</li>
+            <li>Bạn không thu hộ tiền thuê hay tiền cọc của khách.</li>
+            <li>Làm đủ checklist và có ảnh ở cả hai lượt thì thiệt hại sau đó không tính cho bạn.</li>
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card className="border-0 shadow-sm ring-1 ring-[#e2e8f3]">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-sm font-bold text-[#5a6b85]">
             <Package className="h-4 w-4" />GIAO NHẬN

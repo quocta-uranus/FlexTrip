@@ -12,6 +12,7 @@ export const BookingJob = {
   BALANCE_EXPIRY: 'balance-expiry',
   APPROVAL_EXPIRY: 'approval-expiry',
   OVERDUE_SCAN: 'overdue-scan',
+  DISRUPTION_EXPIRY: 'disruption-expiry',
 } as const;
 
 export const HOLD_MINUTES = 15;

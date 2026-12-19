@@ -65,6 +65,9 @@ export interface ContractDocumentParams {
     depositAmount: number;
     discountAmount: number;
     depositPercent: number;
+    // Cọc bảo đảm (HD1.2) và thời hạn khiếu nại; đơn cũ không có thì bỏ qua điều khoản này
+    securityDeposit?: number;
+    claimWindowHours?: number;
     deliveryMethod: string;
     deliveryAddress?: string | null;
   };
@@ -147,19 +150,29 @@ function articlePrice(p: ContractDocumentParams): DocArticle {
     ['Đơn giá thuê', `${fmtVnd(booking.unitPrice)} VNĐ/ngày/thiết bị`],
     ['Số lượng và số ngày', `${booking.quantity} thiết bị × ${booking.rentalDays} ngày`],
     ['Tổng giá trị Hợp đồng', money(booking.totalPrice)],
-    [`Tiền đặt cọc (${booking.depositPercent}% tổng giá trị)`, money(booking.depositAmount)],
+    [`Khoản trả trước (${booking.depositPercent}% tổng giá trị)`, money(booking.depositAmount)],
   ];
   if (booking.discountAmount > 0) rows.push(['Giảm giá (voucher)', money(booking.discountAmount)]);
   rows.push(['Số tiền thuê còn lại', money(remainingAmount(booking))]);
+  const security = booking.securityDeposit ?? 0;
+  if (security > 0) rows.push(['Cọc bảo đảm (hoàn lại nếu không có khiếu nại)', money(security)]);
+  const claimHours = booking.claimWindowHours ?? 48;
+  const securityItems = security > 0 ? [
+    `Cọc bảo đảm do Bên B nộp cùng lần thanh toán số tiền thuê còn lại, được tính theo giá trị Thiết bị đã khai báo và do FlexTrip giữ. Cọc không phải là tiền thuê và không tính hoa hồng.`,
+    `Sau khi Bên B trả Thiết bị, hai bên có ${claimHours} giờ để khiếu nại về tình trạng Thiết bị. Hết thời hạn mà không có khiếu nại, cọc được hoàn vào ví của Bên B và tiền thuê được chuyển cho Bên A.`,
+    'Nếu Thiết bị hư hỏng, mất mát hoặc trả trễ do lỗi của Bên B, khoản bồi thường được trừ vào cọc trước. Phần thiệt hại vượt quá cọc, Bên B vẫn có nghĩa vụ bồi thường theo Hợp đồng này; FlexTrip chỉ bảo đảm trong phạm vi cọc đang giữ.',
+    'Trả trễ bị phạt bằng số ngày trễ nhân giá thuê một ngày và trừ vào cọc. Trễ quá 3 ngày là vi phạm nghiêm trọng và FlexTrip mở tranh chấp. Nếu việc trả trễ ảnh hưởng đơn thuê kế tiếp, Bên B chịu phần bồi thường cho người thuê sau theo quyết định của FlexTrip.',
+  ] : [];
   return {
-    title: 'ĐIỀU 3. GIÁ THUÊ, ĐẶT CỌC VÀ THANH TOÁN',
+    title: 'ĐIỀU 3. GIÁ THUÊ, TRẢ TRƯỚC, CỌC BẢO ĐẢM VÀ THANH TOÁN',
     blocks: [
       { type: 'kv', rows },
       { type: 'list', items: [
-        `Khoản đặt cọc là khoản trả trước ${booking.depositPercent}% tổng giá trị thuê, được tính vào tổng giá trị Hợp đồng và được ghi nhận trong ví ký quỹ trên nền tảng FlexTrip.`,
+        `Khoản trả trước là ${booking.depositPercent}% tổng giá trị thuê, được tính vào tổng giá trị Hợp đồng và được ghi nhận trong ví ký quỹ trên nền tảng FlexTrip.`,
         'Sau khi Bên A xác nhận đơn thuê, Bên B thanh toán số tiền thuê còn lại trong vòng 24 giờ; quá thời hạn này đơn thuê có thể bị huỷ theo quy định của nền tảng.',
         'Bên B thanh toán trực tuyến bằng ví FlexTrip hoặc cổng thanh toán được hỗ trợ trên nền tảng.',
         'Giá thuê chưa bao gồm các chi phí phát sinh khác do Bên B tự phát sinh trong quá trình sử dụng Thiết bị.',
+        ...securityItems,
       ] },
     ],
   };
@@ -194,7 +207,7 @@ function articlesRights(): DocArticle[] {
       ] },
       { type: 'sub', text: 'Nghĩa vụ của Bên B' },
       { type: 'list', items: [
-        'Thanh toán đầy đủ tiền thuê và tiền đặt cọc theo Điều 3.',
+        'Thanh toán đầy đủ tiền thuê và cọc bảo đảm theo Điều 3.',
         'Bảo quản, giữ gìn Thiết bị và phụ kiện trong suốt thời gian thuê; không tự ý tháo dỡ, sửa chữa hoặc thay đổi Thiết bị.',
         'Sử dụng Thiết bị đúng mục đích và hướng dẫn; không cho thuê lại.',
         'Thông báo ngay cho Bên A và nhân viên FlexTrip khi Thiết bị bị hư hỏng, mất mát hoặc có sự cố.',
@@ -210,8 +223,8 @@ function articlePlatform(): DocArticle {
     title: 'ĐIỀU 6. VAI TRÒ CỦA NỀN TẢNG FLEXTRIP',
     blocks: [{ type: 'list', items: [
       'FlexTrip là nền tảng trung gian kết nối Bên A và Bên B; FlexTrip không phải là bên cho thuê hay bên thuê trong Hợp đồng này.',
-      'Tiền đặt cọc và tiền thuê được thanh toán qua ví ký quỹ trên nền tảng; FlexTrip giữ các khoản này và chỉ chuyển cho các bên khi đơn thuê hoàn thành hoặc theo kết luận xử lý tranh chấp.',
-      'Nhân viên FlexTrip được phân công thực hiện bàn giao và nhận lại Thiết bị, lập biên bản kèm ảnh tình trạng làm căn cứ khi có tranh chấp.',
+      'Tiền thuê và cọc bảo đảm được thanh toán qua ví ký quỹ trên nền tảng; FlexTrip giữ các khoản này và chỉ chuyển cho các bên khi đơn thuê hoàn thành hoặc theo kết luận xử lý tranh chấp.',
+      'Việc bàn giao và nhận lại Thiết bị do nhân viên FlexTrip được phân công thực hiện (với Thiết bị giá trị cao) hoặc do hai bên tự thực hiện (với Thiết bị giá trị thấp); trong cả hai trường hợp đều lập biên bản kèm ảnh tình trạng làm căn cứ khi có tranh chấp.',
       'Khi hai bên không thống nhất về tình trạng Thiết bị, nhân viên FlexTrip lập biên bản thương lượng; nếu vẫn không thống nhất, vụ việc được chuyển cho quản trị viên FlexTrip xem xét và đưa ra kết luận.',
     ] }],
   };
@@ -262,7 +275,7 @@ function articleCancel(): DocArticle {
       { type: 'list', items: [
         'Bên A từ chối hoặc huỷ đơn, hoặc hệ thống huỷ đơn: Bên B được hoàn 100% số tiền đã thanh toán.',
         'Bên B huỷ đơn trước khi Bên A xác nhận: hoàn 100% số tiền đã thanh toán.',
-        `Bên B huỷ đơn sau khi Bên A xác nhận: huỷ trước ngày bắt đầu hơn ${full} ngày được hoàn 100%; huỷ trước ngày bắt đầu từ ${rental + 1} đến ${full} ngày được hoàn phần tiền thuê đã thanh toán, không hoàn khoản đặt cọc; huỷ trước ngày bắt đầu ${rental} ngày trở xuống hoặc sau ngày bắt đầu thì không được hoàn tiền.`,
+        `Bên B huỷ đơn sau khi Bên A xác nhận: huỷ trước ngày bắt đầu hơn ${full} ngày được hoàn 100%; huỷ trước ngày bắt đầu từ ${rental + 1} đến ${full} ngày được hoàn phần tiền thuê đã thanh toán, không hoàn khoản trả trước; huỷ trước ngày bắt đầu ${rental} ngày trở xuống hoặc sau ngày bắt đầu thì không được hoàn tiền.`,
       ] },
       { type: 'sub', text: 'Chấm dứt Hợp đồng' },
       { type: 'list', items: [

@@ -21,3 +21,12 @@ export function useModerateListing() {
     },
   });
 }
+
+export function useReviewHighValue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision, note }: { id: string; decision: 'APPROVE' | 'REJECT'; note?: string }) =>
+      adminApi.listings.reviewHighValue(id, decision, note),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'listings'] }),
+  });
+}

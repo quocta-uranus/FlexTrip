@@ -64,7 +64,7 @@ export class AdminCommissionsService {
       this.prisma.commissionLedger.count({ where }),
       this.prisma.commissionLedger.aggregate({
         where,
-        _sum: { platformFee: true, staffFee: true, providerNet: true },
+        _sum: { platformFee: true, staffFee: true, staffFixedFee: true, staffHighValueFee: true, providerNet: true },
         _count: { _all: true },
       }),
     ]);
@@ -82,6 +82,8 @@ export class AdminCommissionsService {
         count: totals._count._all,
         platformFee: toNumber(totals._sum.platformFee) ?? 0,
         staffFee: toNumber(totals._sum.staffFee) ?? 0,
+        // A + C do khách trả ngoài tiền thuê, nên tách riêng khỏi staffFee để thanh chia vẫn bằng 100%
+        staffInspectionFee: (toNumber(totals._sum.staffFixedFee) ?? 0) + (toNumber(totals._sum.staffHighValueFee) ?? 0),
         providerNet: toNumber(totals._sum.providerNet) ?? 0,
       },
     };
@@ -122,13 +124,13 @@ export class AdminCommissionsService {
         orderBy: { createdAt: 'desc' },
         take: 50,
       }),
-      this.prisma.commissionLedger.aggregate({ where, _sum: { staffFee: true }, _count: { _all: true } }),
+      this.prisma.commissionLedger.aggregate({ where, _sum: { staffFee: true, staffFixedFee: true, staffHighValueFee: true }, _count: { _all: true } }),
       this.prisma.user.findUnique({ where: { id: staffId }, select: { id: true, name: true, email: true } }),
     ]);
 
     return {
       staff,
-      totalEarned: toNumber(agg._sum.staffFee) ?? 0,
+      totalEarned: (toNumber(agg._sum.staffFee) ?? 0) + (toNumber(agg._sum.staffFixedFee) ?? 0) + (toNumber(agg._sum.staffHighValueFee) ?? 0),
       bookingCount: agg._count._all,
       rows: rows.map(r => ({
         bookingId: r.bookingId,
@@ -136,6 +138,8 @@ export class AdminCommissionsService {
         startDate: r.payment?.booking?.startDate,
         endDate: r.payment?.booking?.endDate,
         staffFee: toNumber(r.staffFee),
+        staffFixedFee: toNumber(r.staffFixedFee),
+        staffHighValueFee: toNumber(r.staffHighValueFee),
         settledAt: r.settledAt,
       })),
     };
@@ -153,6 +157,8 @@ function toRow(r: LedgerRow, staffMap: Record<string, string>) {
     gateway: r.payment?.gateway,
     platformFee: toNumber(r.platformFee),
     staffFee: toNumber(r.staffFee),
+    staffFixedFee: toNumber(r.staffFixedFee),
+    staffHighValueFee: toNumber(r.staffHighValueFee),
     providerNet: toNumber(r.providerNet),
     staffId: r.staffUserId,
     staffName: r.staffUserId ? (staffMap[r.staffUserId] ?? null) : null,

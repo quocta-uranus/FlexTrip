@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useBooking } from '@/hooks/useBookings';
-import { useCheckout } from '@/hooks/useContracts';
+import { useCheckout, useContract } from '@/hooks/useContracts';
 import { useAuthStore } from '@/store/auth.store';
 import { PhotoUploadGrid } from '@/components/contracts/PhotoUploadGrid';
 
@@ -14,6 +14,7 @@ export default function CheckoutPage() {
   const { user } = useAuthStore();
   const { data: booking, isLoading } = useBooking(bookingId);
   const checkout = useCheckout();
+  const { data: contract } = useContract(bookingId);
 
   const [photos, setPhotos] = useState<string[]>([]);
   const [note, setNote] = useState('');
@@ -22,6 +23,7 @@ export default function CheckoutPage() {
   const isProvider = booking && user?.id === booking.listing?.providerId;
   const isTraveler = booking && user?.id === booking.travelerId;
   const canCheckout = booking?.status === 'IN_PROGRESS';
+  const returnPhotosSent = !!isTraveler && (contract?.checkOutPhotos ?? []).some((p) => p.uploadedBy === 'TRAVELER');
 
   async function handleSubmit(action: 'complete' | 'upload') {
     if (photos.length < 1) return;
@@ -58,6 +60,16 @@ export default function CheckoutPage() {
       <div className="flex min-h-screen flex-col items-center justify-center gap-4" style={{ background: '#f6fbfe' }}>
         <p className="text-sm" style={{ color: '#8694ad' }}>Không tìm thấy đơn thuê hoặc bạn không có quyền truy cập.</p>
         <Link href="/bookings" className="text-sm font-medium" style={{ color: '#2a7bd9' }}>← Quay lại</Link>
+      </div>
+    );
+  }
+
+  if (returnPhotosSent) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center" style={{ background: '#f6fbfe' }}>
+        <p className="text-base font-semibold" style={{ color: '#0f1729' }}>Bạn đã gửi ảnh trả đồ</p>
+        <p className="max-w-sm text-sm" style={{ color: '#5a6b85' }}>Đang chờ chủ thiết bị xác nhận đã nhận lại. Bạn không cần gửi thêm.</p>
+        <Link href={`/bookings/${bookingId}`} className="text-sm font-medium" style={{ color: '#2a7bd9' }}>← Về chi tiết đơn</Link>
       </div>
     );
   }
@@ -150,14 +162,14 @@ export default function CheckoutPage() {
               </button>
             )}
 
-            {isProvider && booking.assignedStaff && (
+            {isProvider && booking.handoverMode !== 'SELF' && (
               <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-                Nhân viên <strong>{booking.assignedStaff.name}</strong> sẽ kiểm tra, nhận lại thiết bị và hoàn thành cuộc thuê.
+                {booking.assignedStaff ? <>Nhân viên <strong>{booking.assignedStaff.name}</strong></> : 'Nhân viên kiểm định'} sẽ kiểm tra, nhận lại thiết bị và hoàn thành cuộc thuê.
                 Bạn không cần thao tác bước này.
               </p>
             )}
 
-            {isProvider && !booking.assignedStaff && (
+            {isProvider && booking.handoverMode === 'SELF' && (
               <>
                 <button
                   onClick={() => handleSubmit('complete')}

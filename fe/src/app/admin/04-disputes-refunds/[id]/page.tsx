@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import {
   useDisputeDetail,
   useResolveDispute,
+  useSetDisputeExcess,
   useSetDisputePriority,
   useSetDisputeStatus,
 } from '@/hooks/admin/use-admin-disputes';
@@ -21,6 +22,7 @@ import { resolveDisputeSchema, type ResolveDisputeInput } from '@/lib/validators
 import { formatDate, formatDateTime, formatVnd } from '@/lib/format';
 import type { DisputePriority } from '@/types/admin';
 import { ContractDocument } from '@/components/contracts/ContractDocument';
+import { bookingCode, disputeCode, paymentCode } from '@/lib/booking-code';
 import { ExportPdfButton } from '@/components/contracts/ExportPdfButton';
 import { useDisputeAssist } from '@/hooks/usePaymentAi';
 import {
@@ -70,6 +72,7 @@ export default function DisputeDetailPage() {
   const { data: aiAssist, isLoading: aiLoading } = useDisputeAssist(id, !!id);
   const setStatus = useSetDisputeStatus();
   const setPriority = useSetDisputePriority();
+  const setExcess = useSetDisputeExcess();
   const resolve = useResolveDispute();
   const toast = useAdminToast();
   const [escalateOpen, setEscalateOpen] = useState(false);
@@ -129,7 +132,7 @@ export default function DisputeDetailPage() {
           {/* Header */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">{data.id}</h1>
+              <h1 className="text-xl font-bold text-slate-900">Tranh chấp {disputeCode(data.id)}</h1>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusBadge[data.status]}`}>{DISPUTE_STATUS_LABELS[data.status]}</span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${priorityBadge[data.priority]}`}>Ưu tiên: {DISPUTE_PRIORITY_LABELS[data.priority]}</span>
             </div>
@@ -144,11 +147,76 @@ export default function DisputeDetailPage() {
             </div>
           </div>
 
+          {data.scenario && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6">
+              <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-500">Hồ sơ tranh chấp</h2>
+              <div className="grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+                {data.suggestion && <div>Tình huống: <span className="font-semibold text-slate-900">{data.suggestion.label}</span></div>}
+                <div>Hạn xử lý: <span className="font-semibold text-slate-900">{data.slaDueAt ? formatDateTime(data.slaDueAt) : '—'}</span></div>
+                <div>Cọc đang giữ: <span className="font-semibold text-slate-900">{formatVnd(data.securityDeposit.held ?? 0)}</span></div>
+                <div>Đã trừ: <span className="font-semibold text-slate-900">{formatVnd(data.securityDeposit.deducted ?? 0)}</span></div>
+                {data.hasStaff && (
+                  <div className="sm:col-span-2">
+                    Quy trình của Staff:{' '}
+                    <span className="font-semibold text-slate-900">
+                      {data.staffProcedureOk === true
+                        ? 'Đã kiểm đủ checklist và có ảnh cả hai lượt, thiệt hại không quy cho Staff'
+                        : data.staffProcedureOk === false
+                          ? 'Chưa đủ quy trình, Admin cân nhắc cảnh cáo (không tự động bồi thường)'
+                          : 'Chưa hoàn tất giao nhận'}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {data.suggestion && (
+                <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                  <p className="font-semibold">Gợi ý theo quy tắc (Admin vẫn là người quyết định)</p>
+                  <p className="mt-1">{data.suggestion.rule}</p>
+                  {data.suggestion.cap != null && (
+                    <p className="mt-1">Mức bồi thường tối đa: <strong>{formatVnd(data.suggestion.cap)}</strong> <span className="text-blue-700">(số tiền lớn nhất có thể yêu cầu theo quy tắc, không vượt giá trị thiết bị)</span></p>
+                  )}
+                  {data.suggestion.compensation > 0 && <p className="mt-1">Bồi thường gợi ý: <strong>{formatVnd(data.suggestion.compensation)}</strong></p>}
+                  {data.suggestion.refundAmount > 0 && <p className="mt-1">Hoàn cho traveler gợi ý: <strong>{formatVnd(data.suggestion.refundAmount)}</strong></p>}
+                  {data.suggestion.providerViolation && <p className="mt-1 font-semibold">Ghi nhận vi phạm của provider.</p>}
+                  <p className="mt-1 text-blue-700">Bằng chứng cần có: {data.suggestion.evidence}</p>
+                </div>
+              )}
+              <div className="mt-4 space-y-3">
+                {data.submissions.map((x) => (
+                  <div key={x.id} className="rounded-lg border border-slate-200 p-3">
+                    <p className="text-xs font-semibold text-slate-500">
+                      {{ TRAVELER: 'Traveler', PROVIDER: 'Provider', STAFF: 'Staff' }[x.side]} · {x.authorName} · {formatDateTime(x.createdAt)}
+                      {x.agrees && <span className="ml-2 rounded bg-green-50 px-1.5 py-0.5 text-green-700">Đồng ý</span>}
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{x.statement}</p>
+                    {x.amount != null && <p className="mt-1 text-xs text-slate-500">Số tiền: {formatVnd(x.amount)}</p>}
+                    {x.photoUrls.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {x.photoUrls.map((u) => (
+                          <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="" className="h-20 w-20 rounded-lg border object-cover" /></a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  In hồ sơ tranh chấp (lưu PDF)
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Booking */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-500">Đơn thuê</h2>
             <dl className="grid gap-2 text-sm sm:grid-cols-2">
-              <div><dt className="text-slate-500">Mã đơn</dt><dd className="font-medium">{data.booking.id}</dd></div>
+              <div><dt className="text-slate-500">Mã đơn</dt><dd className="font-mono font-medium">{bookingCode(data.booking.id)}</dd></div>
               <div><dt className="text-slate-500">Trạng thái</dt><dd className="font-medium">{BOOKING_STATUS_LABELS[data.booking.status] ?? data.booking.status}</dd></div>
               <div className="sm:col-span-2">
                 <dt className="text-slate-500">Sản phẩm</dt>
@@ -172,7 +240,7 @@ export default function DisputeDetailPage() {
                 <div><dt className="text-slate-500">Đã hoàn</dt><dd className="font-medium">{formatVnd(data.payment.refundedAmount ?? 0)}</dd></div>
                 <div><dt className="text-slate-500">Trạng thái</dt><dd className="font-medium">{PAYMENT_STATUS_LABELS[data.payment.status] ?? data.payment.status}</dd></div>
                 <div><dt className="text-slate-500">Phương thức</dt><dd className="font-medium">{PAYMENT_METHOD_LABELS[data.payment.method] ?? data.payment.method}</dd></div>
-                <div className="sm:col-span-2"><dt className="text-slate-500">Mã giao dịch</dt><dd className="font-medium">{data.payment.transactionId ?? '—'}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-slate-500">Mã giao dịch</dt><dd className="font-medium">{paymentCode(data.payment.id)}{data.payment.transactionId ? <span className="ml-2 text-xs font-normal text-slate-500">Mã cổng thanh toán: {data.payment.transactionId}</span> : null}</dd></div>
               </dl>
             ) : (
               <p className="text-sm text-slate-500">Chưa có thanh toán</p>
@@ -324,8 +392,32 @@ export default function DisputeDetailPage() {
               {data.refundAmount != null && (
                 <p className="mt-2 text-sm">Hoàn cho traveler: <span className="font-semibold text-green-600">{formatVnd(data.refundAmount)}</span></p>
               )}
-              {data.penaltyAmount != null && (
-                <p className="mt-1 text-sm">Phạt traveler, trả provider: <span className="font-semibold text-red-600">{formatVnd(data.penaltyAmount)}</span></p>
+              {!!data.deductedFromDeposit && (
+                <p className="mt-1 text-sm">Trừ từ cọc, trả provider: <span className="font-semibold text-red-600">{formatVnd(data.deductedFromDeposit)}</span></p>
+              )}
+              {!!data.excessAmount && (
+                <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <p>
+                    Vượt cọc (công nợ của traveler): <strong>{formatVnd(data.excessAmount)}</strong> ·{' '}
+                    {{ OUTSTANDING: 'Chưa thanh toán', PAID: 'Đã thanh toán', WAIVED: 'Đã miễn', NONE: '' }[data.excessStatus]}
+                  </p>
+                  <p className="mt-1 text-xs">Sàn không thu hộ phần này. Provider có thể dùng hồ sơ tranh chấp để tự khởi kiện theo hợp đồng. Traveler bị chặn đặt đơn mới cho tới khi xử lý.</p>
+                  {data.excessStatus === 'OUTSTANDING' && (
+                    <div className="mt-2 flex gap-2">
+                      {(['PAID', 'WAIVED'] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={setExcess.isPending}
+                          onClick={() => setExcess.mutate({ id, status: st }, { onSuccess: () => toast.success('Đã cập nhật công nợ'), onError: toast.error })}
+                          className="rounded-lg border border-amber-300 bg-white px-3 py-1 text-xs font-semibold"
+                        >
+                          {st === 'PAID' ? 'Đã thanh toán' : 'Miễn'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
               <p className="mt-2 text-xs text-slate-400">{formatDateTime(data.resolvedAt)}</p>
             </div>
@@ -424,13 +516,22 @@ export default function DisputeDetailPage() {
                   )}
                   {outcome === 'RESOLVED' && (
                     <div>
-                      <Label htmlFor="penaltyAmount">Số tiền phạt traveler, trả cho provider (không bắt buộc)</Label>
+                      <Label htmlFor="penaltyAmount">Số tiền bồi thường cho provider (không bắt buộc)</Label>
                       <Input
                         id="penaltyAmount"
                         type="number"
                         className="mt-1"
                         {...form.register('penaltyAmount', { setValueAs: (v) => (v === '' || v == null ? undefined : Number(v)) })}
                       />
+                      {data.suggestion && data.suggestion.compensation > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => form.setValue('penaltyAmount', data.suggestion?.compensation)}
+                          className="mt-2 text-xs font-semibold text-blue-600 underline"
+                        >
+                          Dùng số gợi ý: {formatVnd(data.suggestion.compensation)}
+                        </button>
+                      )}
                       {data.lateFee && (
                         <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                           <p>
@@ -447,7 +548,7 @@ export default function DisputeDetailPage() {
                         </div>
                       )}
                       <p className="mt-1 text-xs text-slate-500">
-                        Dùng khi traveler làm hư hỏng thiết bị hoặc trả trễ. Tiền bị trừ từ ví FlexTrip của traveler (sau khi cộng khoản hoàn nếu có) và cộng vào ví provider. Ví không đủ số dư thì không thể phạt.
+                        Dùng khi traveler làm hư hỏng thiết bị hoặc trả trễ. Tiền được trừ vào cọc bảo đảm đang giữ ({formatVnd(data.securityDeposit.held ?? 0)}) và cộng vào ví provider. Phần vượt cọc được ghi thành công nợ, sàn không thu hộ.
                       </p>
                       {form.formState.errors.penaltyAmount && (
                         <p className="mt-1 text-xs text-red-600">{form.formState.errors.penaltyAmount.message}</p>
@@ -483,7 +584,7 @@ export default function DisputeDetailPage() {
         onOpenChange={(o) => !o && setPendingResolve(null)}
         title={
           pendingResolve?.outcome === 'RESOLVED'
-            ? `Chấp nhận tranh chấp${pendingResolve.refundAmount ? ` · hoàn ${formatVnd(pendingResolve.refundAmount)} cho traveler` : ''}${pendingResolve.penaltyAmount ? ` · phạt ${formatVnd(pendingResolve.penaltyAmount)} trả provider` : ''}?`
+            ? `Chấp nhận tranh chấp${pendingResolve.refundAmount ? ` · hoàn ${formatVnd(pendingResolve.refundAmount)} cho traveler` : ''}${pendingResolve.penaltyAmount ? ` · bồi thường ${formatVnd(pendingResolve.penaltyAmount)} cho provider (trừ cọc)` : ''}?`
             : 'Từ chối tranh chấp?'
         }
         description={pendingResolve?.resolution}

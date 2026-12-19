@@ -19,6 +19,8 @@ export const adminApi = {
     list: (q: Q) => api.get(`/admin/listings${toQuery(q)}`) as Promise<T.Paginated<T.AdminListing>>,
     stats: () => api.get('/admin/listings/stats') as Promise<T.ListingModerationStats>,
     flags: (id: string) => api.get(`/admin/listings/${id}/flags`) as Promise<T.ListingFlag[]>,
+    reviewHighValue: (id: string, decision: 'APPROVE' | 'REJECT', note?: string) =>
+      api.post(`/admin/listings/${id}/high-value-review`, note ? { decision, note } : { decision }) as Promise<{ id: string; approved: boolean }>,
     moderate: (id: string, action: T.ModerateAction, note?: string) =>
       api.patch(`/admin/listings/${id}/moderate`, note ? { action, note } : { action }) as Promise<{ id: string; status: string; flagsUpdated: number }>,
   },
@@ -54,6 +56,8 @@ export const adminApi = {
     setPriority: (id: string, priority: T.DisputePriority) => api.patch(`/admin/disputes/${id}/priority`, { priority }),
     resolve: (id: string, body: { outcome: 'RESOLVED' | 'REJECTED'; resolution: string; refundAmount?: number; penaltyAmount?: number }) =>
       api.post(`/admin/disputes/${id}/resolve`, body),
+    setExcess: (id: string, status: 'PAID' | 'WAIVED', note?: string) =>
+      api.patch(`/admin/disputes/${id}/excess`, note ? { status, note } : { status }),
   },
 
   finance: {
@@ -107,8 +111,15 @@ export const adminApi = {
       api.patch(`/admin/bookings/${bookingId}/assign`, { staffId, ...(reason ? { reason } : {}) }) as Promise<T.AssignableBooking>,
     autoAssign: (bookingId: string) =>
       api.post(`/admin/bookings/${bookingId}/auto-assign`, {}) as Promise<{ booking: T.AssignableBooking; rule: { id: string; name: string } }>,
+    requireStaff: (bookingId: string, reason: string) =>
+      api.post(`/admin/bookings/${bookingId}/require-staff`, { reason }) as Promise<T.AssignableBooking>,
     unassign: (bookingId: string, reason: string) =>
       api.delete(`/admin/bookings/${bookingId}/assign?reason=${encodeURIComponent(reason)}`) as Promise<T.AssignableBooking>,
+  },
+
+  devTools: {
+    status: () => api.get('/dev/status') as Promise<{ enabled: boolean }>,
+    settleNow: (bookingId: string) => api.post(`/dev/bookings/${bookingId}/settle-now`, {}) as Promise<{ settled: boolean }>,
   },
 
   bookings: {

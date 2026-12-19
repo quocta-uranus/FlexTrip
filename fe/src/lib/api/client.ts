@@ -507,6 +507,11 @@ export const listingApi = {
   locations: () =>
     api.get('/listings/locations') as Promise<{ items: Array<{ value: string; count: number }> }>,
 
+  depositEstimate: (id: string, quantity = 1) =>
+    api.get(`/listings/${id}/deposit-estimate?quantity=${quantity}`) as Promise<{ securityDeposit: number }>,
+
+  valueTiers: () => api.get('/listings/value-tiers') as Promise<{ mid: number; high: number }>,
+
   get: (id: string) => api.get(`/listings/${id}`) as Promise<Listing>,
 
   create: (data: {
@@ -521,7 +526,9 @@ export const listingApi = {
     latitude?: number;
     longitude?: number;
     conditionNote?: string;
-    marketValue?: number | null;
+    marketValue: number;
+    conditionCommitmentUrls?: string[];
+    conditionVerifiedBy?: string;
     penaltyRules?: Array<{ item: string; description: string; minAmount: number; maxAmount: number }>;
   }) => api.post('/listings', data) as Promise<Listing>,
 
@@ -537,7 +544,9 @@ export const listingApi = {
     latitude: number;
     longitude: number;
     conditionNote: string;
-    marketValue: number | null;
+    marketValue: number;
+    conditionCommitmentUrls: string[];
+    conditionVerifiedBy: string;
     penaltyRules: Array<{ item: string; description: string; minAmount: number; maxAmount: number }>;
     status: string;
   }>) => api.patch(`/listings/${id}`, data) as Promise<Listing>,
@@ -678,6 +687,43 @@ export const availabilityApi = {
 };
 
 // ─── Bookings ────────────────────────────────────────────────────────────────
+
+export type DisputeScenarioKey = 'DAMAGE_MINOR' | 'DAMAGE_MAJOR_OR_LOST' | 'LATE_RETURN' | 'TRAVELER_NO_SHOW' | 'PROVIDER_NO_DELIVERY';
+
+export interface PartyDispute {
+  id: string;
+  bookingId: string;
+  status: 'OPEN' | 'UNDER_REVIEW' | 'PENDING_INFO' | 'ESCALATED' | 'RESOLVED' | 'REJECTED';
+  scenario: DisputeScenarioKey | null;
+  scenarioLabel: string | null;
+  requestedAmount: number | null;
+  respondByAt: string | null;
+  slaDueAt: string | null;
+  resolution: string | null;
+  deductedFromDeposit: number;
+  excessAmount: number;
+  excessStatus: 'NONE' | 'OUTSTANDING' | 'PAID' | 'WAIVED';
+  openedByMe: boolean;
+  createdAt: string;
+  resolvedAt: string | null;
+  submissions: {
+    id: string; side: 'TRAVELER' | 'PROVIDER' | 'STAFF'; authorName: string; mine: boolean; statement: string;
+    photoUrls: string[]; amount: number | null; agrees: boolean; createdAt: string;
+  }[];
+}
+
+export const disputeApi = {
+  forBooking: (bookingId: string) => api.get(`/bookings/${bookingId}/disputes`) as Promise<PartyDispute[]>,
+  open: (bookingId: string, body: { scenario: DisputeScenarioKey; statement: string; photoUrls: string[]; requestedAmount?: number }) =>
+    api.post(`/bookings/${bookingId}/disputes`, body) as Promise<PartyDispute>,
+  submit: (id: string, body: { statement: string; photoUrls?: string[]; agrees?: boolean; amount?: number }) =>
+    api.post(`/disputes/${id}/submissions`, body) as Promise<PartyDispute>,
+  uploadEvidence: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return api.upload<{ url: string }>('/disputes/upload-evidence', fd);
+  },
+};
 
 export const bookingApi = {
   create: (data: CreateBookingPayload) =>
@@ -920,3 +966,25 @@ export const publicStatsApi = {
   getFeaturedReviews: () => api.get('/public/reviews/featured') as Promise<FeaturedReview[]>,
 };
 
+
+export type DisruptionChoice = 'SWAP' | 'REFUND' | 'VOUCHER';
+export interface DisruptionAlternative {
+  id: string;
+  title: string;
+  price: number | string;
+  location: string;
+  imageUrls: string[];
+}
+export interface DisruptionInfo {
+  status: 'NONE' | 'AFFECTED' | 'SWAPPED' | 'REFUNDED' | 'VOUCHERED';
+  deadlineAt: string | null;
+  causeBookingId: string | null;
+  voucherValue: number;
+  alternatives: DisruptionAlternative[];
+}
+
+export const disruptionApi = {
+  get: (bookingId: string) => api.get(`/bookings/${bookingId}/disruption`) as Promise<DisruptionInfo>,
+  choose: (bookingId: string, choice: DisruptionChoice) =>
+    api.post(`/bookings/${bookingId}/disruption`, { choice }) as Promise<{ status: DisruptionInfo['status']; message: string; alternatives?: DisruptionAlternative[] }>,
+};

@@ -10,6 +10,7 @@ import { PaymentsModule } from '../payments/payments.module';
 import { VouchersModule } from '../vouchers/vouchers.module';
 import { BOOKING_QUEUE } from './booking.constants';
 import { OverdueService } from './overdue.service';
+import { DisruptionService } from './disruption.service';
 
 @Module({
   imports: [
@@ -21,7 +22,7 @@ import { OverdueService } from './overdue.service';
     BullModule.registerQueue({ name: BOOKING_QUEUE }),
   ],
   controllers: [BookingController],
-  providers: [BookingService, BookingProcessor, OverdueService],
-  exports: [BookingService],
+  providers: [BookingService, BookingProcessor, OverdueService, DisruptionService],
+  exports: [BookingService, OverdueService, DisruptionService],
 })
 export class BookingModule {}

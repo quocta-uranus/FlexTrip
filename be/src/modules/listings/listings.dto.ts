@@ -11,6 +11,7 @@ import {
   Min,
   Max,
   ArrayMinSize,
+  ArrayMaxSize,
   IsInt,
   IsDateString,
   Validate,
@@ -229,13 +230,26 @@ export class CreateListingDto {
   @MaxLength(1000)
   conditionNote?: string;
 
-  // CONTR-05: giá trị cao
-  @ApiPropertyOptional()
-  @IsOptional()
+  // Giá trị thiết bị quyết định mức cọc bảo đảm và việc có cần nhân viên kiểm định
+  @ApiProperty()
   @Type(() => Number)
   @IsNumber()
-  @Min(0)
-  marketValue?: number;
+  @Min(1)
+  marketValue: number;
+
+  // Mức CAO: hồ sơ cam kết tình trạng (ảnh/hóa đơn) và bên thứ ba xác nhận
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  conditionCommitmentUrls?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  conditionVerifiedBy?: string;
 }
 
 export class UpdateListingDto extends PartialType(CreateListingDto) {}

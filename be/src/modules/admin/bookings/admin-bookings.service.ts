@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { BookingStatus, Prisma } from '@prisma/client';
+import { BookingStatus, DisputeStatus, LedgerStatus, Prisma, SecurityDepositStatus } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { paginate, skipTake } from '../../../common/dto/pagination.dto';
 import { loadPresentedContract } from '../../contracts/contracts.present';
@@ -25,7 +25,7 @@ const LIST_SELECT = {
 const DETAIL_SELECT = {
   ...LIST_SELECT,
   notes: true, cancelledBy: true, cancellationReason: true, cancelledAt: true,
-  checkedInAt: true, checkedOutAt: true,
+  checkedInAt: true, checkedOutAt: true, handoverMode: true, handoverReason: true, handoverSubmittedAt: true,
   listing: {
     select: {
       id: true, title: true, location: true, imageUrls: true, price: true, currency: true,
@@ -38,7 +38,9 @@ const DETAIL_SELECT = {
       staffProfile: { select: { employeeCode: true, phone: true, regions: true } },
     },
   },
-  payment: { select: { id: true, status: true, gateway: true, totalAmount: true, gatewayTransId: true } },
+  payment: { select: { id: true, status: true, gateway: true, totalAmount: true, gatewayTransId: true, commissionLedger: { select: { status: true } } } },
+  securityDepositStatus: true,
+  disputes: { select: { status: true } },
   contract: { select: { id: true, status: true, terms: true, penaltyRules: true, productConditionNote: true, travelerSignedAt: true, providerSignedAt: true } },
   staffMediations: {
     select: { id: true, status: true, issue: true, resolution: true, createdAt: true },
@@ -101,6 +103,12 @@ export class AdminBookingsService {
     const b = await this.prisma.booking.findUnique({ where: { id }, select: DETAIL_SELECT });
     if (!b) throw new NotFoundException({ code: 'BOOKING_NOT_FOUND', message: 'Không tìm thấy booking.' });
     const presented = b.contract ? await loadPresentedContract(this.prisma, id) : null;
-    return presented ? { ...b, contract: { ...b.contract, ...presented } } : b;
+    // Chỉ cho chuyển tiền sớm khi đơn đã hoàn thành, không còn tranh chấp mở và còn khoản chưa chia/chưa hoàn cọc
+    const disputeClosed: DisputeStatus[] = [DisputeStatus.RESOLVED, DisputeStatus.REJECTED];
+    const hasOpenDispute = b.disputes.some((d) => !disputeClosed.includes(d.status));
+    const unsettled = b.payment?.commissionLedger?.status !== LedgerStatus.SETTLED || b.securityDepositStatus === SecurityDepositStatus.HELD;
+    const canSettleNow = b.status === BookingStatus.COMPLETED && !!b.payment && !hasOpenDispute && unsettled;
+    const withFlag = { ...b, canSettleNow };
+    return presented ? { ...withFlag, contract: { ...b.contract, ...presented } } : withFlag;
   }
 }

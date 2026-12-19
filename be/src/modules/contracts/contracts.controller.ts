@@ -5,7 +5,7 @@ import { AccessTokenGuard, AuthenticatedRequest } from '../auth/guards/access-to
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { ContractsService } from './contracts.service';
-import { CheckinDto, CheckoutDto, SignContractDto } from './dto/contract.dto';
+import { AcknowledgeHandoverDto, CheckinDto, CheckoutDto, SignContractDto } from './dto/contract.dto';
 
 const signMeta = (req: AuthenticatedRequest) => ({
   ip: req.ip ?? null,
@@ -66,6 +66,18 @@ export class ContractsController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.svc.checkin(bookingId, req.authUserId, dto);
+  }
+
+  @Patch(':bookingId/handover-ack')
+  @HttpCode(200)
+  @Roles(Role.TRAVELER)
+  @ApiOperation({ summary: 'HAND-02: Traveler xác nhận đã nhận đồ (tự bàn giao) hoặc báo sai lệch' })
+  acknowledgeHandover(
+    @Param('bookingId') bookingId: string,
+    @Body() dto: AcknowledgeHandoverDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.svc.acknowledgeHandover(bookingId, req.authUserId, dto);
   }
 
   @Patch(':bookingId/checkout')
