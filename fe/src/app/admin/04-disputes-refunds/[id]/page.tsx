@@ -22,6 +22,7 @@ import { resolveDisputeSchema, type ResolveDisputeInput } from '@/lib/validators
 import { formatDate, formatDateTime, formatVnd } from '@/lib/format';
 import type { DisputePriority } from '@/types/admin';
 import { ContractDocument } from '@/components/contracts/ContractDocument';
+import { bookingCode, disputeCode, paymentCode } from '@/lib/booking-code';
 import { ExportPdfButton } from '@/components/contracts/ExportPdfButton';
 import { useDisputeAssist } from '@/hooks/usePaymentAi';
 import {
@@ -131,7 +132,7 @@ export default function DisputeDetailPage() {
           {/* Header */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-slate-900">{data.id}</h1>
+              <h1 className="text-xl font-bold text-slate-900">Tranh chấp {disputeCode(data.id)}</h1>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusBadge[data.status]}`}>{DISPUTE_STATUS_LABELS[data.status]}</span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${priorityBadge[data.priority]}`}>Ưu tiên: {DISPUTE_PRIORITY_LABELS[data.priority]}</span>
             </div>
@@ -171,7 +172,9 @@ export default function DisputeDetailPage() {
                 <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-900">
                   <p className="font-semibold">Gợi ý theo quy tắc (Admin vẫn là người quyết định)</p>
                   <p className="mt-1">{data.suggestion.rule}</p>
-                  {data.suggestion.cap != null && <p className="mt-1">Trần bồi thường: {formatVnd(data.suggestion.cap)}</p>}
+                  {data.suggestion.cap != null && (
+                    <p className="mt-1">Mức bồi thường tối đa: <strong>{formatVnd(data.suggestion.cap)}</strong> <span className="text-blue-700">(số tiền lớn nhất có thể yêu cầu theo quy tắc, không vượt giá trị thiết bị)</span></p>
+                  )}
                   {data.suggestion.compensation > 0 && <p className="mt-1">Bồi thường gợi ý: <strong>{formatVnd(data.suggestion.compensation)}</strong></p>}
                   {data.suggestion.refundAmount > 0 && <p className="mt-1">Hoàn cho traveler gợi ý: <strong>{formatVnd(data.suggestion.refundAmount)}</strong></p>}
                   {data.suggestion.providerViolation && <p className="mt-1 font-semibold">Ghi nhận vi phạm của provider.</p>}
@@ -213,7 +216,7 @@ export default function DisputeDetailPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-500">Đơn thuê</h2>
             <dl className="grid gap-2 text-sm sm:grid-cols-2">
-              <div><dt className="text-slate-500">Mã đơn</dt><dd className="font-medium">{data.booking.id}</dd></div>
+              <div><dt className="text-slate-500">Mã đơn</dt><dd className="font-mono font-medium">{bookingCode(data.booking.id)}</dd></div>
               <div><dt className="text-slate-500">Trạng thái</dt><dd className="font-medium">{BOOKING_STATUS_LABELS[data.booking.status] ?? data.booking.status}</dd></div>
               <div className="sm:col-span-2">
                 <dt className="text-slate-500">Sản phẩm</dt>
@@ -237,7 +240,7 @@ export default function DisputeDetailPage() {
                 <div><dt className="text-slate-500">Đã hoàn</dt><dd className="font-medium">{formatVnd(data.payment.refundedAmount ?? 0)}</dd></div>
                 <div><dt className="text-slate-500">Trạng thái</dt><dd className="font-medium">{PAYMENT_STATUS_LABELS[data.payment.status] ?? data.payment.status}</dd></div>
                 <div><dt className="text-slate-500">Phương thức</dt><dd className="font-medium">{PAYMENT_METHOD_LABELS[data.payment.method] ?? data.payment.method}</dd></div>
-                <div className="sm:col-span-2"><dt className="text-slate-500">Mã giao dịch</dt><dd className="font-medium">{data.payment.transactionId ?? '—'}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-slate-500">Mã giao dịch</dt><dd className="font-medium">{paymentCode(data.payment.id)}{data.payment.transactionId ? <span className="ml-2 text-xs font-normal text-slate-500">Mã cổng thanh toán: {data.payment.transactionId}</span> : null}</dd></div>
               </dl>
             ) : (
               <p className="text-sm text-slate-500">Chưa có thanh toán</p>

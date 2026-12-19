@@ -1,4 +1,5 @@
 import type { ContractDocument as Doc, DocArticle, DocBlock, PublicSignature } from '@/types/contract';
+import { normalizeNfc } from '@/lib/normalize-text';
 
 function viTime(iso: string | null) {
   if (!iso) return '';
@@ -95,9 +96,12 @@ interface ContractDocumentProps {
   providerSignature?: PublicSignature | null;
 }
 
-export function ContractDocument({ doc, appendices = [], travelerSignature, providerSignature }: ContractDocumentProps) {
+export function ContractDocument({ doc: rawDoc, appendices: rawAppendices = [], travelerSignature, providerSignature }: ContractDocumentProps) {
+  // Dấu tiếng Việt dạng tổ hợp (NFD) bị font vẽ lệch ("Thiê´t bị"); đưa về dạng dựng sẵn trước khi hiển thị.
+  const doc = normalizeNfc(rawDoc);
+  const appendices = normalizeNfc(rawAppendices);
   return (
-    <article className="mx-auto max-w-3xl space-y-4 bg-white px-5 py-6 font-serif text-[14px] leading-relaxed text-slate-900">
+    <article className="mx-auto max-w-3xl space-y-4 bg-white px-5 py-6 contract-doc text-[14px] leading-relaxed text-slate-900">
       <header className="text-center">
         <p className="font-bold">{doc.nation[0]}</p>
         <p className="font-bold underline underline-offset-4">{doc.nation[1]}</p>

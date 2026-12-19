@@ -278,13 +278,19 @@ export default function ProviderBookingsPage() {
                       </div>
                     )}
 
+                    {booking.handoverMode === 'SELF' && ['CONFIRMED', 'IN_PROGRESS'].includes(booking.status) && (
+                      <span className="ml-auto rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-800">
+                        Hai bên tự bàn giao
+                      </span>
+                    )}
+
                     {booking.assignedStaff && ['CONFIRMED', 'IN_PROGRESS'].includes(booking.status) && (
                       <span className="ml-auto rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-800">
                         Staff {booking.assignedStaff.name} phụ trách bàn giao &amp; nhận lại
                       </span>
                     )}
 
-                    {!booking.assignedStaff && ['CONFIRMED', 'IN_PROGRESS'].includes(booking.status) && (
+                    {!booking.assignedStaff && booking.handoverMode !== 'SELF' && ['CONFIRMED', 'IN_PROGRESS'].includes(booking.status) && (
                       <span className="ml-auto rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
                         Chờ gán nhân viên
                       </span>

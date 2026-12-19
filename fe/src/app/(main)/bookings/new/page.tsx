@@ -290,35 +290,35 @@ function BookingCheckoutForm() {
               {/* Price breakdown */}
               <div className="rounded-2xl border bg-white p-5" style={{ borderColor: '#DCEFFB' }}>
                 <h3 className="mb-4 text-sm font-semibold" style={{ color: '#0f1729' }}>Chi tiết giá</h3>
-                <div className="space-y-2.5 whitespace-nowrap text-sm">
-                  <div className="flex justify-between">
+                <div className="space-y-2.5 text-sm">
+                  <div className="flex items-baseline justify-between gap-3">
                     <span style={{ color: '#5a6b85' }}>Giá/ngày</span>
-                    <span style={{ color: '#0f1729' }}>{price.toLocaleString('vi-VN')}{cur}</span>
+                    <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{price.toLocaleString('vi-VN')}{cur}</span>
                   </div>
                   {checkoutStep === 2 && (
                     <>
-                      <div className="flex justify-between">
+                      <div className="flex items-baseline justify-between gap-3">
                         <span style={{ color: '#5a6b85' }}>Nhận</span>
-                        <span style={{ color: '#0f1729' }}>{new Date(from).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+                        <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{new Date(from).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex items-baseline justify-between gap-3">
                         <span style={{ color: '#5a6b85' }}>Trả</span>
-                        <span style={{ color: '#0f1729' }}>{new Date(to).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+                        <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{new Date(to).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
                       </div>
-                      <div className="flex justify-between">
+                      <div className="flex items-baseline justify-between gap-3">
                         <span style={{ color: '#5a6b85' }}>Nhận hàng</span>
-                        <span style={{ color: '#0f1729' }}>{delivery === 'PICKUP' ? 'Lấy tại nơi' : 'Giao hàng'}</span>
+                        <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{delivery === 'PICKUP' ? 'Lấy tại nơi' : 'Giao hàng'}</span>
                       </div>
                     </>
                   )}
-                  <div className="flex justify-between">
+                  <div className="flex items-baseline justify-between gap-3">
                     <span style={{ color: '#5a6b85' }}>Số ngày</span>
-                    <span style={{ color: '#0f1729' }}>{rentalDays} ngày</span>
+                    <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{rentalDays} ngày</span>
                   </div>
                   {qty > 1 && (
-                    <div className="flex justify-between">
+                    <div className="flex items-baseline justify-between gap-3">
                       <span style={{ color: '#5a6b85' }}>Số lượng</span>
-                      <span style={{ color: '#0f1729' }}>× {qty}</span>
+                      <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>× {qty}</span>
                     </div>
                   )}
                 </div>
@@ -337,25 +337,25 @@ function BookingCheckoutForm() {
                   </div>
                 )}
 
-                <div className="flex items-baseline justify-between gap-2 whitespace-nowrap border-t pt-2.5 mt-3 text-[15px] font-bold" style={{ borderColor: '#DCEFFB' }}>
-                  <span style={{ color: '#0f1729' }}>Tổng tiền thuê</span>
-                  <span style={{ color: '#0f1729' }}>{(subtotal - (voucher?.discount ?? 0)).toLocaleString('vi-VN')}{cur}</span>
+                <div className="mt-3 flex items-baseline justify-between gap-3 border-t pt-2.5 text-[15px] font-bold" style={{ borderColor: '#DCEFFB' }}>
+                  <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>Tổng tiền thuê</span>
+                  <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{(subtotal - (voucher?.discount ?? 0)).toLocaleString('vi-VN')}{cur}</span>
                 </div>
 
                 {depositRate > 0 && (
                   <div className="mt-3 border-t pt-3" style={{ borderColor: '#DCEFFB' }}>
-                    <div className="flex items-baseline justify-between gap-2 whitespace-nowrap py-1 text-sm">
+                    <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
                       <span style={{ color: '#1e5aa8' }}>Trả trước ({(depositRate * 100).toFixed(0)}% tiền thuê)</span>
-                      <span className="font-semibold" style={{ color: '#2a7bd9' }}>{deposit.toLocaleString('vi-VN')}{cur}</span>
+                      <span className="shrink-0 whitespace-nowrap font-semibold" style={{ color: '#2a7bd9' }}>{deposit.toLocaleString('vi-VN')}{cur}</span>
                     </div>
-                    <div className="flex items-baseline justify-between gap-2 whitespace-nowrap py-1 text-sm">
+                    <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
                       <span style={{ color: '#5a6b85' }}>Trả sau</span>
-                      <span style={{ color: '#0f1729' }}>{Math.max(subtotal - deposit - (voucher?.discount ?? 0), 0).toLocaleString('vi-VN')}{cur}</span>
+                      <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{Math.max(subtotal - deposit - (voucher?.discount ?? 0), 0).toLocaleString('vi-VN')}{cur}</span>
                     </div>
                     {securityDeposit > 0 && (
-                      <div className="flex items-baseline justify-between gap-2 whitespace-nowrap py-1 text-sm">
+                      <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
                         <span style={{ color: '#5a6b85' }}>Cọc bảo đảm (trả sau)</span>
-                        <span style={{ color: '#0f1729' }}>{securityDeposit.toLocaleString('vi-VN')}{cur}</span>
+                        <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{securityDeposit.toLocaleString('vi-VN')}{cur}</span>
                       </div>
                     )}
                     <p className="mt-2 text-[11px] leading-relaxed" style={{ color: '#8694ad' }}>

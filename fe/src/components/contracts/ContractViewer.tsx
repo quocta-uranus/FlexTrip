@@ -101,10 +101,10 @@ export function ContractViewer({
             style={{ background: '#fff' }}
           >
             <pre
-              className="whitespace-pre-wrap text-xs leading-relaxed font-mono"
+              className="contract-doc whitespace-pre-wrap text-[13px] leading-relaxed"
               style={{ color: '#374151' }}
             >
-              {terms}
+              {terms.normalize('NFC')}
             </pre>
           </div>
           </>

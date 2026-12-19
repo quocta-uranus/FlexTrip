@@ -101,6 +101,8 @@ function BookingDetailContent() {
   const [declineReason, setDeclineReason] = useState('');
   const decline = useDeclineBooking();
   const { data: contract } = useContract(id);
+  // Ảnh trả đồ của khách đã gửi thì khoá bước này, tránh gửi lặp.
+  const returnPhotosSent = (contract?.checkOutPhotos ?? []).some((p) => p.uploadedBy === 'TRAVELER');
   const { data: modifyRequests } = useModifyRequests(id);
   const createModify = useCreateModifyRequest(id);
   const acceptModify = useAcceptModifyRequest(id);
@@ -458,46 +460,46 @@ function BookingDetailContent() {
           <div className="rounded-2xl border bg-white p-5" style={{ borderColor: '#DCEFFB' }}>
             <h2 className="mb-4 text-sm font-semibold" style={{ color: '#0f1729' }}>Thanh toán</h2>
             <div className="space-y-2.5 text-sm">
-              <div className="flex justify-between">
+              <div className="flex items-baseline justify-between gap-3">
                 <span style={{ color: '#5a6b85' }}>Đơn giá</span>
-                <span style={{ color: '#0f1729' }}>
+                <span className="shrink-0 whitespace-nowrap text-right" style={{ color: '#0f1729' }}>
                   {booking.listing
                     ? `${Number(booking.listing.price).toLocaleString('vi-VN')} × ${nights} ngày`
                     : '—'}
                 </span>
               </div>
               {deposit > 0 && (
-                <div className="flex justify-between">
+                <div className="flex items-baseline justify-between gap-3">
                   <span style={{ color: '#5a6b85' }}>Trả trước (30% tiền thuê)</span>
-                  <span style={{ color: '#0f1729' }}>{deposit.toLocaleString('vi-VN')} VND</span>
+                  <span className="shrink-0 whitespace-nowrap text-right" style={{ color: '#0f1729' }}>{deposit.toLocaleString('vi-VN')} VND</span>
                 </div>
               )}
               {securityDeposit > 0 && (
-                <div className="flex justify-between">
+                <div className="flex items-baseline justify-between gap-3">
                   <span style={{ color: '#5a6b85' }}>Cọc bảo đảm (hoàn lại)</span>
-                  <span style={{ color: '#0f1729' }}>{securityDeposit.toLocaleString('vi-VN')} VND</span>
+                  <span className="shrink-0 whitespace-nowrap text-right" style={{ color: '#0f1729' }}>{securityDeposit.toLocaleString('vi-VN')} VND</span>
                 </div>
               )}
               {inspectionFee > 0 && (
-                <div className="flex justify-between">
-                  <span style={{ color: '#5a6b85' }} title="Trả cho nhân viên FlexTrip có mặt kiểm tra thiết bị khi giao và khi nhận lại. Nhân viên không thu hộ tiền thuê hay tiền cọc.">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0" style={{ color: '#5a6b85' }} title="Trả cho nhân viên FlexTrip có mặt kiểm tra thiết bị khi giao và khi nhận lại. Nhân viên không thu hộ tiền thuê hay tiền cọc.">
                     Phí kiểm định (nhân viên giao nhận)
                   </span>
-                  <span style={{ color: '#0f1729' }}>{inspectionFee.toLocaleString('vi-VN')} VND</span>
+                  <span className="shrink-0 whitespace-nowrap text-right" style={{ color: '#0f1729' }}>{inspectionFee.toLocaleString('vi-VN')} VND</span>
                 </div>
               )}
               {inspectionFee > 0 && booking.handoverReason && (
                 <p className="text-xs text-slate-500">Lý do cần nhân viên: {booking.handoverReason}. Hoàn lại nếu đơn bị huỷ hoặc không có nhân viên bàn giao.</p>
               )}
               {discount > 0 && (
-                <div className="flex justify-between">
+                <div className="flex items-baseline justify-between gap-3">
                   <span style={{ color: '#5a6b85' }}>Giảm giá (voucher)</span>
-                  <span className="font-semibold text-emerald-700">-{discount.toLocaleString('vi-VN')} VND</span>
+                  <span className="shrink-0 whitespace-nowrap font-semibold text-emerald-700">-{discount.toLocaleString('vi-VN')} VND</span>
                 </div>
               )}
-              <div className="flex justify-between border-t pt-2.5 text-base font-bold" style={{ borderColor: '#DCEFFB' }}>
-                <span style={{ color: '#0f1729' }}>Tổng tiền thuê</span>
-                <span style={{ color: '#2a7bd9' }}>{(price - discount).toLocaleString('vi-VN')} {booking.listing?.currency ?? 'VND'}</span>
+              <div className="flex items-baseline justify-between gap-3 border-t pt-2.5 text-base font-bold" style={{ borderColor: '#DCEFFB' }}>
+                <span className="shrink-0 whitespace-nowrap text-right" style={{ color: '#0f1729' }}>Tổng tiền thuê</span>
+                <span className="shrink-0 whitespace-nowrap" style={{ color: '#2a7bd9' }}>{(price - discount).toLocaleString('vi-VN')} {booking.listing?.currency ?? 'VND'}</span>
               </div>
               {booking.payment?.status === 'PAID' && (
                 <div className="mt-3 flex items-center justify-between gap-2 rounded-xl px-4 py-3" style={{ background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
@@ -564,17 +566,35 @@ function BookingDetailContent() {
             {/* PAY-01b: traveler trả nốt tiền thuê sau khi provider duyệt */}
             {!isProvider && rentalUnpaid && (
               <div className="mt-4 space-y-2.5">
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-relaxed text-amber-800">
-                  Provider đã xác nhận đơn. Vui lòng thanh toán <strong>{balanceDue.toLocaleString('vi-VN')} VND</strong>
-                  {securityDeposit > 0 || inspectionFee > 0
-                    ? <> (tiền thuê còn lại {rentalAmount.toLocaleString('vi-VN')} VND
-                        {securityDeposit > 0 ? <>, cọc bảo đảm {securityDeposit.toLocaleString('vi-VN')} VND (hoàn lại nếu không có khiếu nại)</> : null}
-                        {inspectionFee > 0 ? <>, phí kiểm định {inspectionFee.toLocaleString('vi-VN')} VND trả cho nhân viên giao nhận</> : null})</>
-                    : ' tiền thuê'}
-                  {balanceDueText ? <> trước <strong>{balanceDueText}</strong></> : null}, quá hạn đơn sẽ bị huỷ.
-                  {inspectionFee > 0 && booking.handoverReason
-                    ? <> Đơn cần nhân viên kiểm định vì: {booking.handoverReason.toLowerCase()}. Phí kiểm định được hoàn lại nếu đơn bị huỷ hoặc không có nhân viên bàn giao.</>
-                    : null}
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900">
+                  <p className="font-semibold">Chủ thiết bị đã xác nhận đơn</p>
+                  <p className="mt-0.5">
+                    Thanh toán <strong>{balanceDue.toLocaleString('vi-VN')} VND</strong>
+                    {balanceDueText ? <> trước <strong>{balanceDueText}</strong></> : null}. Quá hạn đơn sẽ bị huỷ.
+                  </p>
+                  <ul className="mt-2 space-y-1 border-t border-amber-200 pt-2">
+                    <li className="flex items-baseline justify-between gap-3">
+                      <span>Tiền thuê còn lại</span>
+                      <strong className="shrink-0 whitespace-nowrap">{rentalAmount.toLocaleString('vi-VN')} VND</strong>
+                    </li>
+                    {securityDeposit > 0 && (
+                      <li className="flex items-baseline justify-between gap-3">
+                        <span>Cọc bảo đảm <span className="text-amber-700">(được hoàn lại)</span></span>
+                        <strong className="shrink-0 whitespace-nowrap">{securityDeposit.toLocaleString('vi-VN')} VND</strong>
+                      </li>
+                    )}
+                    {inspectionFee > 0 && (
+                      <li className="flex items-baseline justify-between gap-3">
+                        <span>Phí kiểm định <span className="text-amber-700">(nhân viên giao nhận)</span></span>
+                        <strong className="shrink-0 whitespace-nowrap">{inspectionFee.toLocaleString('vi-VN')} VND</strong>
+                      </li>
+                    )}
+                  </ul>
+                  {inspectionFee > 0 && booking.handoverReason && (
+                    <p className="mt-2 border-t border-amber-200 pt-2 text-amber-800">
+                      Cần nhân viên vì: {booking.handoverReason.toLowerCase()}. Hoàn phí nếu đơn bị huỷ hoặc không có nhân viên bàn giao.
+                    </p>
+                  )}
                 </div>
                 {payError && (
                   <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">{payError}</p>
@@ -594,10 +614,14 @@ function BookingDetailContent() {
                 <p className="font-semibold">Cọc bảo đảm {securityDeposit.toLocaleString('vi-VN')} VND</p>
                 {booking.securityDepositStatus === 'HELD' && (
                   <p className="mt-1">
-                    {isProvider ? 'Sàn đang giữ cọc để bảo đảm bồi thường nếu thiết bị hư hỏng hoặc mất. ' : 'Sàn đang giữ khoản này. '}
-                    {booking.claimDeadlineAt
-                      ? <>Hết hạn khiếu nại lúc <strong>{new Date(booking.claimDeadlineAt).toLocaleString('vi-VN')}</strong>, nếu không có khiếu nại cọc sẽ được hoàn vào ví khách và tiền thuê được chia cho chủ thiết bị.</>
-                      : 'Cọc được hoàn vào ví khách sau 48 giờ kể từ khi trả đồ nếu không có khiếu nại.'}
+                    {isProvider
+                      ? <>Sàn đang giữ cọc để bảo đảm bồi thường nếu thiết bị hư hỏng hoặc mất.{' '}
+                          {booking.claimDeadlineAt
+                            ? <>Bạn có thể khiếu nại đến <strong>{new Date(booking.claimDeadlineAt).toLocaleString('vi-VN')}</strong>.</>
+                            : 'Bạn có thể khiếu nại trong 48 giờ kể từ khi nhận lại đồ.'}</>
+                      : booking.claimDeadlineAt
+                        ? <>Sàn đang giữ khoản này và sẽ hoàn vào ví của bạn lúc <strong>{new Date(booking.claimDeadlineAt).toLocaleString('vi-VN')}</strong>.</>
+                        : 'Cọc sẽ được hoàn vào ví của bạn sau 48 giờ kể từ khi trả đồ.'}
                   </p>
                 )}
                 {booking.securityDepositStatus === 'RELEASED' && <p className="mt-1">Đã hoàn toàn bộ cọc vào ví của khách.</p>}
@@ -695,7 +719,9 @@ function BookingDetailContent() {
               <p className="rounded-xl border border-blue-100 bg-blue-50 px-3.5 py-3 text-xs text-blue-800">
                 {isProvider
                   ? <>Khi nhận lại đồ, hãy <Link href={`/bookings/${booking.id}/checkout`} className="font-semibold underline">xác nhận nhận lại</Link> để hoàn thành đơn.</>
-                  : <>Khi trả đồ, hãy <Link href={`/bookings/${booking.id}/checkout`} className="font-semibold underline">gửi ảnh trả đồ</Link>, chủ thiết bị sẽ xác nhận.</>}
+                  : returnPhotosSent
+                    ? <><strong>Bạn đã gửi ảnh trả đồ.</strong> Đang chờ chủ thiết bị xác nhận đã nhận lại thiết bị.</>
+                    : <>Khi trả đồ, hãy <Link href={`/bookings/${booking.id}/checkout`} className="font-semibold underline">gửi ảnh trả đồ</Link>, chủ thiết bị sẽ xác nhận.</>}
               </p>
             )}
 

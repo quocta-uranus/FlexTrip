@@ -1755,3 +1755,19 @@ h4,
 @utility animate-marquee-right {
   animation: marquee-right var(--marquee-duration, 70s) linear infinite;
 }
+
+
+/* Văn bản hợp đồng: Times New Roman có sẵn trên Windows lẫn macOS, đủ dấu tiếng Việt và chữ số thẳng hàng.
+   Không dùng font-serif của Tailwind vì trên macOS nó rơi về Georgia (số kiểu cổ điển, dấu bị lệch). */
+.contract-doc {
+  font-family: "Times New Roman", Times, serif;
+  font-variant-numeric: lining-nums proportional-nums;
+  font-feature-settings: "lnum" 1, "pnum" 1;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+.contract-doc h2,
+.contract-doc h3 {
+  font-family: inherit !important;
+  letter-spacing: normal;
+}
