@@ -1,5 +1,6 @@
 'use client';
 
+import { bookingCode, paymentCode } from '@/lib/booking-code';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -437,12 +438,13 @@ export default function TransactionsPage() {
                       <tr key={txn.id} className="bg-white transition-colors hover:bg-[#f8fafc]">
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1">
-                            <span className="font-semibold" style={{ color: '#0f1729' }}>{txn.transactionId ?? txn.id.slice(0, 8)}</span>
+                            <span className="font-semibold" style={{ color: '#0f1729' }}>{paymentCode(txn.id)}</span>
                             <span className="text-xs" style={{ color: '#8694ad' }}>{formatDateTime(txn.createdAt)}</span>
+                            {txn.transactionId && <span className="text-[11px]" style={{ color: '#8694ad' }}>Mã cổng: {txn.transactionId}</span>}
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="rounded-lg bg-[#f1f5fa] px-2 py-1 text-xs font-medium" style={{ color: '#5a6b85' }}>{txn.bookingId.slice(0, 8)}</span>
+                          <span className="rounded-lg bg-[#f1f5fa] px-2 py-1 text-xs font-medium" style={{ color: '#5a6b85' }}>{bookingCode(txn.bookingId)}</span>
                         </td>
                         <td className="px-6 py-4"><span className="text-sm">{txn.provider.name}</span></td>
                         <td className={`px-6 py-4 text-right font-bold tabular-nums ${refunded ? 'text-red-600' : ''}`} style={{ color: refunded ? '#dc2626' : '#0f1729' }}>

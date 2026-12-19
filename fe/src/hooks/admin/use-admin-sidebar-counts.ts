@@ -59,7 +59,7 @@ export function useAdminSidebarCounts(enabled: boolean): Record<string, number> 
   const totals: Counts = {
     '/admin/02-provider-registration': providers.data?.length,
     '/admin/12-support-tickets': tickets.data?.byStatus.OPEN,
-    '/admin/04-disputes-refunds': disputes.data?.byStatus.OPEN,
+    '/admin/04-disputes-refunds': disputes.data ? disputes.data.byStatus.OPEN + disputes.data.byStatus.ESCALATED : undefined,
     '/admin/10-staff-management': staff.data?.unassignedBookings,
   };
 
@@ -69,5 +69,7 @@ export function useAdminSidebarCounts(enabled: boolean): Record<string, number> 
     writeSeen({ ...readSeen(), ...seen });
   });
 
-  return unseenCounts(totals, seen);
+  // Tranh chấp còn chờ Admin quyết định thì số phải hiện cho tới khi xử lý xong, kể cả khi đang mở đúng trang đó.
+  const disputeHref = '/admin/04-disputes-refunds';
+  return { ...unseenCounts(totals, seen), [disputeHref]: totals[disputeHref] ?? 0 };
 }

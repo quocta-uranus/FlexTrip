@@ -742,6 +742,10 @@ export class ContractsService {
     const now = new Date().toISOString();
     const existingPhotos = ((contract.checkOutPhotos ?? []) as Array<{ url: string; uploadedBy: string; uploadedAt: string }>);
 
+    // Người thuê chỉ gửi ảnh trả đồ một lần; gửi lại sẽ làm lẫn bằng chứng mà chủ thiết bị đã xem.
+    if (isTraveler && existingPhotos.some((p) => p.uploadedBy === 'TRAVELER'))
+      throw new ConflictException({ code: 'RETURN_PHOTOS_ALREADY_SENT', message: 'Bạn đã gửi ảnh trả đồ rồi, đang chờ chủ thiết bị xác nhận.' });
+
     const newPhotos = [
       ...existingPhotos,
       ...dto.photos.map((url) => ({ url, uploadedBy: role, uploadedAt: now, note: dto.note })),

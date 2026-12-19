@@ -126,7 +126,7 @@ function ContractSignContent() {
         </div>
         <div className="rounded-2xl border bg-white p-5" style={{ borderColor: '#DCEFFB' }}>
           <p className="mb-1 text-xs font-bold uppercase tracking-wide" style={{ color: '#8694ad' }}>Người cho thuê</p>
-          <p className="font-semibold" style={{ color: '#0f1729' }}>{booking.listing?.title ?? '—'}</p>
+          <p className="font-semibold" style={{ color: '#0f1729' }}>{booking.listing?.provider?.providerProfile?.shopName || booking.listing?.provider?.name || '—'}</p>
           {contract.providerSignedAt ? (
             <p className="mt-1.5 flex items-center gap-1 text-xs" style={{ color: '#15803d' }}>
               <span>✓</span>

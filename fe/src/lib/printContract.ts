@@ -7,7 +7,7 @@ export type PrintableContract = Pick<Contract, 'bookingId' | 'terms' | 'penaltyR
 import { bookingCode } from '@/lib/booking-code';
 
 function escapeHtml(v: string): string {
-  return v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+  return v.normalize('NFC').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 }
 
 const letter = (i: number) => `${String.fromCharCode(97 + i)})`;
@@ -42,7 +42,7 @@ function printContractDocument(contract: PrintableContract) {
   const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8" /><title>${e(doc.title)}${doc.number ? ' ' + e(doc.number) : ''}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Times New Roman", Times, serif; font-size: 13pt; line-height: 1.5; color: #111; padding: 18mm 18mm; max-width: 210mm; margin: 0 auto; }
+  body { font-family: "Times New Roman", Times, serif; font-variant-numeric: lining-nums; font-feature-settings: "lnum" 1; font-size: 13pt; line-height: 1.5; color: #111; padding: 18mm 18mm; max-width: 210mm; margin: 0 auto; }
   .c { text-align: center; } h1 { font-size: 15pt; margin-top: 14px; } h3 { font-size: 13pt; margin: 14px 0 4px; }
   .p, .li, .kv, .sub { margin: 3px 0; text-align: justify; } .sub { font-weight: 700; } .kv span { display: inline-block; min-width: 190px; }
   table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 11.5pt; } th, td { border: 1px solid #555; padding: 4px 6px; text-align: left; vertical-align: top; }
@@ -126,7 +126,7 @@ export function printContract(contract: PrintableContract, travelerName: string,
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: "Times New Roman", Times, serif;
+      font-family: "Times New Roman", Times, serif; font-variant-numeric: lining-nums; font-feature-settings: "lnum" 1;
       font-size: 13pt;
       line-height: 1.6;
       color: #111;
@@ -186,7 +186,7 @@ export function printContract(contract: PrintableContract, travelerName: string,
     .contract-body { margin-top: 20px; }
     .contract-body pre {
       white-space: pre-wrap;
-      font-family: "Times New Roman", Times, serif;
+      font-family: "Times New Roman", Times, serif; font-variant-numeric: lining-nums; font-feature-settings: "lnum" 1;
       font-size: 12pt;
       line-height: 1.7;
       color: #111;

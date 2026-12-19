@@ -38,10 +38,10 @@ export default function InvoicePage() {
   const categoryLabel = CATEGORY_LABELS[invoice.listing.category as keyof typeof CATEGORY_LABELS] ?? invoice.listing.category;
 
   return (
-    <div className="min-h-screen pt-20 print:pt-0" style={{ background: '#f6fbfe' }}>
-      {/* Action bar — hidden on print */}
-      <div className="print:hidden sticky top-20 z-10 border-b bg-white px-6 py-3" style={{ borderColor: '#DCEFFB' }}>
-        <div className="mx-auto flex max-w-3xl items-center justify-between">
+    <div className="min-h-screen pt-24 sm:pt-28 print:pt-0" style={{ background: '#f6fbfe' }}>
+      {/* Thanh thao tác nằm trong cùng khổ với hoá đơn, không kéo thành dải trắng ngang màn hình. Ẩn khi in. */}
+      <div className="print:hidden px-6">
+        <div className="mx-auto mb-4 flex max-w-3xl items-center justify-between">
           <Link href={`/bookings/${id}`} className="flex items-center gap-1.5 text-sm font-medium" style={{ color: '#2a7bd9' }}>
             ← Quay lại đơn thuê
           </Link>
@@ -59,7 +59,7 @@ export default function InvoicePage() {
       </div>
 
       {/* Invoice document */}
-      <div className="mx-auto max-w-3xl px-6 pb-10 pt-24 sm:pt-28 print:p-0 print:max-w-none">
+      <div className="mx-auto max-w-3xl px-6 pb-10 print:p-0 print:max-w-none">
         <div className="rounded-2xl bg-white p-10 shadow-sm print:rounded-none print:shadow-none" style={{ border: '1px solid #DCEFFB' }}>
 
           {/* Header */}

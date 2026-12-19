@@ -16,7 +16,7 @@ export default function CheckinPage() {
   const { data: booking, isLoading } = useBooking(bookingId);
   const checkin = useCheckin();
 
-  const [idPhotoUrl, setIdPhotoUrl] = useState<string | null>(null);
+  const [idPhotoUrls, setIdPhotoUrls] = useState<string[]>([]);
   const [idDocumentType, setIdDocumentType] = useState<IdDocumentType>('NATIONAL_ID');
   const [checkInPhotos, setCheckInPhotos] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +32,8 @@ export default function CheckinPage() {
       await checkin.mutateAsync({
         bookingId,
         payload: {
-          ...(idPhotoUrl ? { idDocumentUrl: idPhotoUrl, idDocumentType } : {}),
+          // BE chỉ lưu một chuỗi (đã mã hoá, tự xoá sau 90 ngày): nhiều ảnh được nối bằng dòng mới.
+          ...(idPhotoUrls.length ? { idDocumentUrl: idPhotoUrls.join('\n'), idDocumentType } : {}),
           checkInPhotos,
         },
       });
@@ -116,15 +117,15 @@ export default function CheckinPage() {
           {/* Step 1: CCCD */}
           <div className="rounded-2xl border bg-white p-6" style={{ borderColor: '#DCEFFB' }}>
             <div className="mb-4 flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: idPhotoUrl ? '#16a34a' : '#2a7bd9' }}>
-                {idPhotoUrl ? '✓' : '1'}
+              <div className="flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: idPhotoUrls.length ? '#16a34a' : '#2a7bd9' }}>
+                {idPhotoUrls.length ? '✓' : '1'}
               </div>
               <h2 className="text-base font-semibold" style={{ color: '#0f1729' }}>Xác minh CCCD / Hộ chiếu (không bắt buộc)</h2>
             </div>
             <IdCaptureStep
-              idPhotoUrl={idPhotoUrl}
+              idPhotoUrls={idPhotoUrls}
               idDocumentType={idDocumentType}
-              onIdPhotoChange={setIdPhotoUrl}
+              onIdPhotosChange={setIdPhotoUrls}
               onDocumentTypeChange={setIdDocumentType}
             />
           </div>

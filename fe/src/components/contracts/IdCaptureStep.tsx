@@ -1,15 +1,14 @@
 'use client';
 
-import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { PhotoUploadGrid } from './PhotoUploadGrid';
 
 export type IdDocumentType = 'NATIONAL_ID' | 'PASSPORT';
 
 interface IdCaptureStepProps {
-  idPhotoUrl: string | null;
+  idPhotoUrls: string[];
   idDocumentType: IdDocumentType;
-  onIdPhotoChange: (url: string | null) => void;
+  onIdPhotosChange: (urls: string[]) => void;
   onDocumentTypeChange: (type: IdDocumentType) => void;
   disabled?: boolean;
 }
@@ -20,18 +19,14 @@ const DOC_TYPES: Array<{ value: IdDocumentType; label: string }> = [
 ];
 
 export function IdCaptureStep({
-  idPhotoUrl,
+  idPhotoUrls,
   idDocumentType,
-  onIdPhotoChange,
+  onIdPhotosChange,
   onDocumentTypeChange,
   disabled = false,
 }: IdCaptureStepProps) {
-  const [photos, setPhotos] = useState<string[]>(idPhotoUrl ? [idPhotoUrl] : []);
-
-  function handlePhotosChange(newPhotos: string[]) {
-    setPhotos(newPhotos);
-    onIdPhotoChange(newPhotos[0] ?? null);
-  }
+  // CCCD có hai mặt nên cần tối thiểu 2 ảnh; hộ chiếu chỉ một trang. Cho thêm ảnh thứ ba (cầm giấy tờ) khi cần.
+  const minPhotos = idDocumentType === 'PASSPORT' ? 1 : 2;
 
   return (
     <div className="space-y-4">
@@ -73,19 +68,23 @@ export function IdCaptureStep({
         </div>
       </div>
 
-      {/* Photo upload — max 1 */}
+      <p className="text-xs" style={{ color: '#5a6b85' }}>
+        {idDocumentType === 'PASSPORT'
+          ? 'Chụp trang có ảnh và thông tin của hộ chiếu.'
+          : 'Chụp mặt trước và mặt sau của CCCD / CMND. Có thể thêm 1 ảnh khách cầm giấy tờ (tối đa 3 ảnh).'}
+      </p>
       <PhotoUploadGrid
-        photos={photos}
-        onChange={handlePhotosChange}
-        minCount={1}
-        maxCount={1}
+        photos={idPhotoUrls}
+        onChange={onIdPhotosChange}
+        minCount={minPhotos}
+        maxCount={3}
         label="Ảnh CCCD / Hộ chiếu"
         disabled={disabled}
       />
 
-      {!idPhotoUrl && (
+      {idPhotoUrls.length > 0 && idPhotoUrls.length < minPhotos && (
         <p className="text-xs" style={{ color: '#c2410c' }}>
-          Bắt buộc chụp ảnh giấy tờ trước khi giao đồ.
+          CCCD cần chụp cả mặt trước và mặt sau.
         </p>
       )}
     </div>

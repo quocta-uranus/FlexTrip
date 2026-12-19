@@ -55,6 +55,9 @@ export class AdminDisputesService {
 
   async list(q: ListDisputesQueryDto) {
     const search = q.search?.trim();
+    // Mã hiển thị là 8 hoặc 12 ký tự cuối của ID (#TC-XXXXXXXX, #XXXXXXXXXXXX); gõ mã đó cũng phải tìm ra.
+    const code = search?.replace(/^#?(TC-|GD-)?/i, '').toLowerCase();
+    const byCode = code && code.length >= 6 ? [{ id: { endsWith: code } }, { bookingId: { endsWith: code } }] : [];
     const contains = (s: string) => ({ contains: s, mode: 'insensitive' as const });
     const where: Prisma.DisputeWhereInput = {
       ...(q.status ? { status: q.status } : {}),
@@ -64,6 +67,7 @@ export class AdminDisputesService {
         ? { OR: [
             { id: search },
             { bookingId: search },
+            ...byCode,
             { booking: { listing: { title: contains(search) } } },
             { booking: { traveler: { name: contains(search) } } },
             { booking: { listing: { provider: { name: contains(search) } } } },
@@ -71,7 +75,7 @@ export class AdminDisputesService {
         : {}),
     };
     const [rows, total] = await this.prisma.$transaction([
-      this.prisma.dispute.findMany({ where, include: PARTIES, orderBy: [{ priority: 'desc' }, { createdAt: 'desc' }], ...skipTake(q) }),
+      this.prisma.dispute.findMany({ where, include: PARTIES, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }, { priority: 'desc' }], ...skipTake(q) }),
       this.prisma.dispute.count({ where }),
     ]);
     return paginate(rows.map(toItem), total, q);
