@@ -87,8 +87,9 @@ export class AdminListingsService {
 
   async stats() {
     const weekAgo = new Date(Date.now() - 7 * 24 * 3600_000);
-    const [flagged, suspended, removedThisWeek, avg] = await Promise.all([
+    const [flagged, pendingHighValue, suspended, removedThisWeek, avg] = await Promise.all([
       this.prisma.listing.count({ where: tabWhere('FLAGGED') }),
+      this.prisma.listing.count({ where: tabWhere('PENDING_HIGH_VALUE') }),
       this.prisma.listing.count({ where: { status: SUSPENDED } }),
       this.prisma.auditLog.count({ where: { action: 'LISTING_REMOVE', createdAt: { gte: weekAgo } } }),
       this.prisma.$queryRaw<{ hours: number | null }[]>`
@@ -96,7 +97,7 @@ export class AdminListingsService {
         FROM "ListingFlag" WHERE "resolvedAt" >= NOW() - INTERVAL '30 days'`,
     ]);
     const hours = avg[0]?.hours;
-    return { flagged, suspended, removedThisWeek, avgResolutionHours: hours === null || hours === undefined ? null : Math.round(hours * 10) / 10 };
+    return { flagged, pendingHighValue, suspended, removedThisWeek, avgResolutionHours: hours === null || hours === undefined ? null : Math.round(hours * 10) / 10 };
   }
 
   async flags(listingId: string) {
