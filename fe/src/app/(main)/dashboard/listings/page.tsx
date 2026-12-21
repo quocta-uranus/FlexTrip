@@ -36,6 +36,15 @@ const STAT_TABS = [
   { key: 'INACTIVE', label: 'Tạm ẩn',        icon: Pause,        color: '#d97706', light: '#fffbeb' },
 ];
 
+type ApprovalState = 'NONE' | 'MISSING' | 'PENDING';
+
+// Tin giá trị cao chỉ đăng được khi đã có hồ sơ cam kết và Admin duyệt; Provider cần biết đang thiếu hồ sơ hay đang chờ duyệt
+function approvalStateOf(l: Listing): ApprovalState {
+  if (!l.isHighValue || l.highValueApprovedAt) return 'NONE';
+  if (l.status !== 'DRAFT' && l.status !== 'INACTIVE') return 'NONE';
+  return l.conditionCommitmentUrls?.length && l.conditionVerifiedBy?.trim() ? 'PENDING' : 'MISSING';
+}
+
 // ── Sub-components ───────────────────────────────────────────────────────────
 
 function StatusBadge({ status }: { status: string }) {
@@ -174,12 +183,12 @@ function ListingCard({ listing, onDelete }: { listing: Listing; onDelete: (l: Li
   const price = Number(listing.price);
   const cfg   = STATUS_CFG[listing.status] ?? STATUS_CFG.DRAFT;
 
-  const { mutate: publish, isPending: publishing } = usePublishListing();
+  const { mutate: publish, isPending: publishing, error: publishError } = usePublishListing();
   const { mutate: pause,   isPending: pausing    } = usePauseListing();
   const { mutate: resume,  isPending: resuming   } = useResumeListing();
   const busy = publishing || pausing || resuming;
-  const awaitingApproval =
-    !!listing.isHighValue && !listing.highValueApprovedAt && (listing.status === 'DRAFT' || listing.status === 'INACTIVE');
+  const approval = approvalStateOf(listing);
+  const awaitingApproval = approval !== 'NONE';
 
   return (
     <div className="group relative flex items-stretch gap-0 rounded-2xl bg-white hover:z-30 shadow-sm ring-1 ring-black/[0.05] transition-all hover:shadow-md hover:-translate-y-0.5">
@@ -232,7 +241,9 @@ function ListingCard({ listing, onDelete }: { listing: Listing; onDelete: (l: Li
         {/* Actions */}
         <div className="flex shrink-0 items-center gap-1.5">
           {awaitingApproval && (
-            <span className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700">Chờ Admin duyệt hồ sơ</span>
+            <span className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700">
+              {approval === 'MISSING' ? 'Cần bổ sung hồ sơ cam kết' : 'Chờ Admin duyệt hồ sơ'}
+            </span>
           )}
           {listing.status === 'DRAFT' && !awaitingApproval && (
             <ActionBtn onClick={() => publish(listing.id)} disabled={busy} variant="green" icon={Send} label="Đăng" />
@@ -271,6 +282,9 @@ function ListingCard({ listing, onDelete }: { listing: Listing; onDelete: (l: Li
           />
         </div>
       </div>
+      {publishError && (
+        <p className="absolute -bottom-6 left-4 text-xs font-medium text-red-600">{publishError.message}</p>
+      )}
     </div>
   );
 }
@@ -312,6 +326,8 @@ export default function ManageListingsPage() {
     return acc;
   }, {} as Record<string, number>) ?? {};
 
+  const pendingCount = listings?.filter((l) => approvalStateOf(l) === 'PENDING').length ?? 0;
+  const missingCount = listings?.filter((l) => approvalStateOf(l) === 'MISSING').length ?? 0;
   const filtered = listings?.filter((l) => filter === 'ALL' || l.status === filter) ?? [];
 
   return (
@@ -349,6 +365,23 @@ export default function ManageListingsPage() {
             <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />
             <p className="text-sm font-medium text-green-700">
               Đã tạo {uploadResult.created} sản phẩm từ file thành công.
+            </p>
+          </div>
+        )}
+
+        {pendingCount > 0 && (
+          <div className="mb-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+            <p className="text-sm font-medium text-amber-800">
+              {pendingCount} tin giá trị cao đang chờ Admin duyệt hồ sơ cam kết, chưa thể đăng. Bạn sẽ nhận thông báo khi có kết quả.
+            </p>
+          </div>
+        )}
+        {missingCount > 0 && (
+          <div className="mb-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+            <p className="text-sm font-medium text-red-800">
+              {missingCount} tin giá trị cao chưa có hồ sơ cam kết tình trạng. Hãy sửa tin và bổ sung hồ sơ để Admin duyệt.
             </p>
           </div>
         )}
