@@ -178,6 +178,8 @@ function ListingCard({ listing, onDelete }: { listing: Listing; onDelete: (l: Li
   const { mutate: pause,   isPending: pausing    } = usePauseListing();
   const { mutate: resume,  isPending: resuming   } = useResumeListing();
   const busy = publishing || pausing || resuming;
+  const awaitingApproval =
+    !!listing.isHighValue && !listing.highValueApprovedAt && (listing.status === 'DRAFT' || listing.status === 'INACTIVE');
 
   return (
     <div className="group relative flex items-stretch gap-0 rounded-2xl bg-white hover:z-30 shadow-sm ring-1 ring-black/[0.05] transition-all hover:shadow-md hover:-translate-y-0.5">
@@ -229,13 +231,16 @@ function ListingCard({ listing, onDelete }: { listing: Listing; onDelete: (l: Li
 
         {/* Actions */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {listing.status === 'DRAFT' && (
+          {awaitingApproval && (
+            <span className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700">Chờ Admin duyệt hồ sơ</span>
+          )}
+          {listing.status === 'DRAFT' && !awaitingApproval && (
             <ActionBtn onClick={() => publish(listing.id)} disabled={busy} variant="green" icon={Send} label="Đăng" />
           )}
           {listing.status === 'ACTIVE' && (
             <ActionBtn onClick={() => pause(listing.id)} disabled={busy} variant="amber" icon={Pause} label="Tạm ẩn" />
           )}
-          {listing.status === 'INACTIVE' && (
+          {listing.status === 'INACTIVE' && !awaitingApproval && (
             <ActionBtn onClick={() => resume(listing.id)} disabled={busy} variant="green" icon={Play} label="Hiện lại" />
           )}
           <Link
