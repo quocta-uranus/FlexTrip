@@ -29,7 +29,7 @@ const statusStyles: Record<string, { label: string; color: string; bg: string }>
 
 const categoryEmoji: Record<string, string> = CATEGORY_ICONS as Record<string, string>;
 
-const TABS: ListingTab[] = ["FLAGGED", "PENDING_HIGH_VALUE", "ACTIVE", "SUSPENDED", "REMOVED", "ALL"];
+const TABS: ListingTab[] = ["PENDING_HIGH_VALUE", "FLAGGED", "ACTIVE", "SUSPENDED", "REMOVED", "ALL"];
 
 const ACTION_LABEL: Record<ModerateAction, string> = {
   KEEP: "giữ tin",
@@ -41,7 +41,7 @@ const ACTION_LABEL: Record<ModerateAction, string> = {
 type Target = { listing: AdminListing; action: ModerateAction };
 
 export default function ModerateListingsPage() {
-  const [tab, setTab] = useState<ListingTab>("FLAGGED");
+  const [tab, setTab] = useState<ListingTab>("PENDING_HIGH_VALUE");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const debounced = useDebouncedValue(search);
@@ -165,6 +165,11 @@ export default function ModerateListingsPage() {
             style={{ borderColor: tab === t ? "#2a7bd9" : "transparent" }}
           >
             {t === "PENDING_HIGH_VALUE" ? "Chờ duyệt giá trị cao" : t.charAt(0) + t.slice(1).toLowerCase()}
+            {t === "PENDING_HIGH_VALUE" && (stats?.pendingHighValue ?? 0) > 0 && (
+              <span className="ml-2 rounded-full px-2 py-0.5 text-xs" style={{ background: "rgba(245,158,11,0.2)", color: "#b45309" }}>
+                {stats?.pendingHighValue}
+              </span>
+            )}
             {t === "FLAGGED" && (
               <span className="ml-2 rounded-full px-2 py-0.5 text-xs" style={{ background: "rgba(239,68,68,0.2)", color: "#dc2626" }}>
                 {stats?.flagged ?? 0}

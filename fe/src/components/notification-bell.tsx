@@ -30,6 +30,8 @@ export function getNotificationHref(notification: AppNotification, isProvider: b
 
   // Admin chỉ nhận thông báo tranh chấp; mở thẳng hồ sơ thay vì trang đơn thuê của khách.
   if (isAdmin && disputeId) return `/admin/04-disputes-refunds/${disputeId}`;
+  if (isAdmin && typeof data.adminLink === 'string') return data.adminLink;
+  if (isProvider && notification.type === 'SYSTEM' && typeof data.listingId === 'string') return '/dashboard/listings';
   if (notification.type === 'BOOKING') {
     // Staff are not a party to the order, so the traveler/provider pages would only say "not found" or "no permission".
     if (isStaff) return bookingId ? `/staff/bookings/${bookingId}` : '/staff/bookings';

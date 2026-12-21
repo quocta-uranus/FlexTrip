@@ -78,7 +78,7 @@ export class ListingsService {
     const thresholds = await loadTierThresholds(this.prisma);
     const isHighValue = valueTierOf(dto.marketValue, thresholds) === 'HIGH';
     const { penaltyRules, marketValue, ...rest } = dto;
-    return this.prisma.listing.create({
+    const created = await this.prisma.listing.create({
       data: {
         ...rest,
         currency: rest.currency ?? 'VND',
@@ -92,6 +92,41 @@ export class ListingsService {
         status: ListingStatus.DRAFT,
         providerId,
       },
+    });
+    if (isHighValue) await this.notifyHighValueSubmitted(created);
+    return created;
+  }
+
+  // Provider và Admin đều phải biết hồ sơ đang chờ duyệt, nếu không tin nằm ở nháp mà không ai biết lý do
+  private async notifyHighValueSubmitted(listing: {
+    id: string;
+    title: string;
+    providerId: string;
+    conditionCommitmentUrls: string[];
+    conditionVerifiedBy: string | null;
+  }) {
+    if (!listing.conditionCommitmentUrls.length || !listing.conditionVerifiedBy?.trim()) return;
+    const admins = await this.prisma.userRole.findMany({
+      where: { role: 'ADMIN' },
+      select: { userId: true },
+    });
+    await this.prisma.notification.createMany({
+      data: [
+        {
+          userId: listing.providerId,
+          type: 'SYSTEM',
+          title: 'Hồ sơ cam kết đang chờ Admin duyệt',
+          body: `Tin "${listing.title}" thuộc mức giá trị cao nên cần Admin duyệt hồ sơ cam kết trước khi đăng. Bạn sẽ nhận thông báo khi có kết quả.`,
+          data: { listingId: listing.id },
+        },
+        ...admins.map((a) => ({
+          userId: a.userId,
+          type: 'SYSTEM' as const,
+          title: 'Có hồ sơ thiết bị giá trị cao cần duyệt',
+          body: `Tin "${listing.title}" vừa nộp hồ sơ cam kết tình trạng. Vào Kiểm duyệt tin đăng, tab "Chờ duyệt giá trị cao".`,
+          data: { listingId: listing.id, adminLink: '/admin/03-moderate-listings' },
+        })),
+      ],
     });
   }
 
@@ -459,7 +494,9 @@ export class ListingsService {
       data.penaltyRules = (penaltyRules ??
         null) as unknown as Prisma.InputJsonValue;
     }
-    return this.prisma.listing.update({ where: { id }, data });
+    const updated = await this.prisma.listing.update({ where: { id }, data });
+    if (commitmentChanged || becameHigh) await this.notifyHighValueSubmitted(updated);
+    return updated;
   }
 
   async remove(id: string, providerId: string) {

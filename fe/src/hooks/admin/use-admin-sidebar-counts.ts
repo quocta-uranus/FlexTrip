@@ -47,12 +47,13 @@ export function unseenCounts(totals: Counts, seen: Record<string, number>): Reco
 // Counts for the admin menu, keyed by the menu item's href: new work since the admin last opened that page.
 export function useAdminSidebarCounts(enabled: boolean): Record<string, number> {
   const pathname = usePathname();
-  const [providers, tickets, disputes, staff] = useQueries({
+  const [providers, tickets, disputes, staff, listings] = useQueries({
     queries: [
       { queryKey: ['admin', 'sidebar', 'provider-applications'], queryFn: () => providerApplicationApi.list('PENDING'), enabled, ...opts },
       { queryKey: ['admin', 'tickets', 'stats'], queryFn: adminApi.tickets.stats, enabled, ...opts },
       { queryKey: ['admin', 'disputes', 'stats'], queryFn: adminApi.disputes.stats, enabled, ...opts },
       { queryKey: ['admin', 'staff', 'stats'], queryFn: adminApi.staff.stats, enabled, ...opts },
+      { queryKey: ['admin', 'listings', 'stats'], queryFn: adminApi.listings.stats, enabled, ...opts },
     ],
   });
 
@@ -61,6 +62,7 @@ export function useAdminSidebarCounts(enabled: boolean): Record<string, number> 
     '/admin/12-support-tickets': tickets.data?.byStatus.OPEN,
     '/admin/04-disputes-refunds': disputes.data ? disputes.data.byStatus.OPEN + disputes.data.byStatus.ESCALATED : undefined,
     '/admin/10-staff-management': staff.data?.unassignedBookings,
+    '/admin/03-moderate-listings': listings.data ? listings.data.pendingHighValue + listings.data.flagged : undefined,
   };
 
   const seen = seenCounts(totals, readSeen(), pathname);
@@ -71,5 +73,6 @@ export function useAdminSidebarCounts(enabled: boolean): Record<string, number> 
 
   // Tranh chấp còn chờ Admin quyết định thì số phải hiện cho tới khi xử lý xong, kể cả khi đang mở đúng trang đó.
   const disputeHref = '/admin/04-disputes-refunds';
-  return { ...unseenCounts(totals, seen), [disputeHref]: totals[disputeHref] ?? 0 };
+  const moderationHref = '/admin/03-moderate-listings';
+  return { ...unseenCounts(totals, seen), [disputeHref]: totals[disputeHref] ?? 0, [moderationHref]: totals[moderationHref] ?? 0 };
 }

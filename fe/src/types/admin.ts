@@ -146,6 +146,7 @@ export interface ListingFlag {
 }
 export interface ListingModerationStats {
   flagged: number;
+  pendingHighValue: number;
   suspended: number;
   removedThisWeek: number;
   avgResolutionHours: number | null;
