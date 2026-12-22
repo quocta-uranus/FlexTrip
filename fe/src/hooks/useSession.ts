@@ -27,6 +27,8 @@ export function useUpdateMe() {
     onSuccess: (user) => {
       qc.setQueryData(['me'], user);
       setUser(user);
+      // Giới tính, ngày sinh và giới thiệu bản thân đều ảnh hưởng gợi ý
+      qc.invalidateQueries({ queryKey: ['recommendations'] });
     },
   });
 }
