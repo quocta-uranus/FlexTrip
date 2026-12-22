@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { disputeApi, type DisputeScenarioKey, type PartyDispute } from '@/lib/api/client';
-import { useBookingDisputes, useOpenDispute, useSubmitDispute } from '@/hooks/useDisputes';
+import Link from 'next/link';
+import { useBookingDisputes, useOpenDispute, usePayExcess, useSubmitDispute } from '@/hooks/useDisputes';
+import { useWallet } from '@/hooks/usePayments';
 
 const SCENARIOS: Record<DisputeScenarioKey, { label: string; needsAmount: boolean }> = {
   DAMAGE_MINOR: { label: 'Hư hỏng nhẹ', needsAmount: true },
@@ -152,10 +154,13 @@ function ReplyForm({ bookingId, dispute, onDone }: { bookingId: string; dispute:
         <EvidenceInput urls={photos} onChange={setPhotos} />
       </div>
       {submit.error && <p className="text-xs text-red-600">{submit.error instanceof Error ? submit.error.message : 'Không gửi được.'}</p>}
+      {counterparty && (
+        <p className="text-xs text-slate-500">Nếu bạn đồng ý, khoản bồi thường được xử lý ngay mà không cần Admin. Nếu không đồng ý, tranh chấp chuyển lên Admin quyết định.</p>
+      )}
       {counterparty ? (
         <div className="grid gap-2 sm:grid-cols-2">
           <button type="button" disabled={blocked} onClick={() => send(true)} className="rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-            Đồng ý với yêu cầu
+            Đồng ý, xử lý ngay
           </button>
           <button type="button" disabled={blocked} onClick={() => send(false)} className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 disabled:opacity-50">
             Không đồng ý, chuyển Admin
@@ -170,7 +175,38 @@ function ReplyForm({ bookingId, dispute, onDone }: { bookingId: string; dispute:
   );
 }
 
-function DisputeCard({ bookingId, dispute: d, autoOpen }: { bookingId: string; dispute: PartyDispute; autoOpen: boolean }) {
+function PayExcess({ bookingId, dispute: d }: { bookingId: string; dispute: PartyDispute }) {
+  const { data: wallet } = useWallet();
+  const pay = usePayExcess(bookingId);
+  const enough = wallet != null && wallet.availableBalance >= d.excessAmount;
+  return (
+    <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
+      <p className="text-xs text-amber-900">
+        Cọc không đủ bù nên bạn cần trả thêm <strong>{vnd(d.excessAmount)}</strong> cho chủ thiết bị. Tiền được trừ từ ví FlexTrip và chuyển thẳng cho họ.
+      </p>
+      <p className={`mt-1 text-xs ${enough ? 'text-green-700' : 'text-red-600'}`}>
+        Số dư ví: {vnd(wallet?.availableBalance ?? 0)}{enough ? '' : ' · không đủ'}
+      </p>
+      {pay.isError && <p className="mt-1 text-xs text-red-600">{pay.error instanceof Error ? pay.error.message : 'Thanh toán thất bại.'}</p>}
+      {enough ? (
+        <button
+          type="button"
+          disabled={pay.isPending}
+          onClick={() => pay.mutate(d.id)}
+          className="mt-2 w-full rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-600 disabled:opacity-60"
+        >
+          {pay.isPending ? 'Đang xử lý…' : `Trả tiền đền bù ${vnd(d.excessAmount)}`}
+        </button>
+      ) : (
+        <Link href="/profile/payments" className="mt-2 block rounded-xl bg-amber-500 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-amber-600">
+          Nạp thêm tiền vào ví
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function DisputeCard({ bookingId, dispute: d, autoOpen, role }: { bookingId: string; dispute: PartyDispute; autoOpen: boolean; role: 'provider' | 'traveler' }) {
   const active = ACTIVE.includes(d.status);
   const mustRespond = d.status === 'OPEN' && !d.openedByMe;
   const [formOpen, setFormOpen] = useState(false);
@@ -224,9 +260,10 @@ function DisputeCard({ bookingId, dispute: d, autoOpen }: { bookingId: string; d
       {d.deductedFromDeposit > 0 && <p className="mt-2 text-xs text-slate-600">Đã trừ từ cọc bồi thường: {vnd(d.deductedFromDeposit)}</p>}
       {d.excessAmount > 0 && (
         <p className="mt-2 text-xs text-amber-800">
-          Phần vượt cọc {vnd(d.excessAmount)} {d.excessStatus === 'OUTSTANDING' ? 'chưa thanh toán. Sàn không thu hộ khoản này.' : d.excessStatus === 'PAID' ? 'đã thanh toán.' : 'đã được miễn.'}
+          Phần vượt cọc {vnd(d.excessAmount)} {d.excessStatus === 'OUTSTANDING' ? 'chưa thanh toán.' : d.excessStatus === 'PAID' ? 'đã thanh toán.' : 'đã được miễn.'}
         </p>
       )}
+      {d.excessAmount > 0 && d.excessStatus === 'OUTSTANDING' && role === 'traveler' && <PayExcess bookingId={bookingId} dispute={d} />}
 
       {active && !mustRespond && !formOpen && (
         <button type="button" onClick={() => setFormOpen(true)} className="mt-3 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
@@ -256,7 +293,7 @@ export function DisputePanel({ bookingId, role }: { bookingId: string; role: 'pr
   return (
     <div id="khieu-nai" ref={ref} className="mt-6 scroll-mt-28 space-y-3">
       <h3 className="text-sm font-bold text-slate-800">Khiếu nại</h3>
-      {data.map((d) => <DisputeCard key={d.id} bookingId={bookingId} dispute={d} autoOpen={fromLink} />)}
+      {data.map((d) => <DisputeCard key={d.id} bookingId={bookingId} dispute={d} autoOpen={fromLink} role={role} />)}
       {!hasActive && <OpenForm bookingId={bookingId} role={role} />}
     </div>
   );
