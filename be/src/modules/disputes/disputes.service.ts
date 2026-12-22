@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  BookingStatus, ContractStatus, DisputeScenario, DisputeSide, DisputeStatus, NotificationType, Prisma,
+  BookingStatus, ContractStatus, DisputeScenario, DisputeSide, DisputeStatus, ExcessStatus, NotificationType, Prisma, WalletTxType,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -10,6 +10,7 @@ import { daysPast } from '../booking/overdue.util';
 import { isBeforeRentalStart } from '../booking/booking.constants';
 import { uploadImage } from '../../common/upload.util';
 import { addWorkingDays, SCENARIOS } from './dispute-rules';
+import { DisputeSettlementService } from './dispute-settlement.service';
 import { OpenDisputeDto, SubmitDisputeDto } from './dto/disputes.dto';
 
 export const RESPOND_WINDOW_MS = 24 * 3_600_000;
@@ -21,7 +22,11 @@ const msg = (code: string, message: string) => ({ code, message });
 
 @Injectable()
 export class DisputesService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly settlement: DisputeSettlementService,
+  ) {}
 
   /** Bên khiếu nại mở tranh chấp: phải đúng tình huống, đúng thời hạn và có ảnh bằng chứng. */
   async open(userId: string, bookingId: string, dto: OpenDisputeDto, ctx: RequestContext) {
@@ -90,7 +95,8 @@ export class DisputesService {
 
   /** Nộp thêm lời khai/ảnh. Bên bị khiếu nại phản hồi (hoặc đồng ý) thì tranh chấp chuyển lên Admin ngay. */
   async submit(userId: string, disputeId: string, dto: SubmitDisputeDto, ctx: RequestContext) {
-    return this.prisma.$transaction(async (tx) => {
+    let completedBookingId: string | null = null;
+    const result = await this.prisma.$transaction(async (tx) => {
       const dispute = await tx.dispute.findUnique({
         where: { id: disputeId },
         include: { booking: { select: { id: true, travelerId: true, listing: { select: { providerId: true, title: true } } } } },
@@ -112,13 +118,79 @@ export class DisputesService {
       });
 
       let escalated = false;
+      let settled = false;
       if (isCounterparty && dispute.status === DisputeStatus.OPEN) {
-        await this.escalate(tx, dispute.id, dispute.booking.listing.title);
-        escalated = true;
+        // Bên bị khiếu nại đồng ý thì áp dụng ngay; không đồng ý (hoặc không tự xử lý được) mới chuyển Admin
+        const auto = dto.agrees ? await this.settlement.settleAgreed(tx, dispute.id, ctx) : null;
+        if (auto) {
+          settled = true;
+          completedBookingId = auto.completedBookingId;
+        } else {
+          await this.escalate(tx, dispute.id, dispute.booking.listing.title);
+          escalated = true;
+        }
       }
       await this.audit.log(tx, ctx, {
         action: 'DISPUTE_SUBMISSION_ADDED', entityType: 'Dispute', entityId: disputeId,
-        after: { side, agrees: !!dto.agrees, photos: dto.photoUrls?.length ?? 0, escalated },
+        after: { side, agrees: !!dto.agrees, photos: dto.photoUrls?.length ?? 0, escalated, settled },
+      });
+      return this.present(await this.loadFull(tx, disputeId), userId);
+    });
+    await this.settlement.afterCommit(completedBookingId);
+    return result;
+  }
+
+  /** Traveler trả khoản vượt cọc bằng ví; tiền chuyển thẳng sang ví Provider, không đi qua escrow. */
+  async payExcess(userId: string, disputeId: string, ctx: RequestContext) {
+    return this.prisma.$transaction(async (tx) => {
+      const d = await tx.dispute.findUnique({
+        where: { id: disputeId },
+        select: {
+          excessAmount: true, excessStatus: true,
+          booking: { select: { id: true, travelerId: true, listing: { select: { title: true, providerId: true } } } },
+        },
+      });
+      if (!d) throw new NotFoundException(msg('DISPUTE_NOT_FOUND', 'Không tìm thấy tranh chấp.'));
+      if (d.booking.travelerId !== userId)
+        throw new ForbiddenException(msg('NOT_PARTICIPANT', 'Chỉ người thuê mới trả được khoản bồi thường này.'));
+      const amount = Number(d.excessAmount);
+      // Nhận quyền thanh toán trước để hai lần bấm liên tiếp không trừ ví hai lần
+      const claimed = await tx.dispute.updateMany({
+        where: { id: disputeId, excessStatus: ExcessStatus.OUTSTANDING },
+        data: { excessStatus: ExcessStatus.PAID },
+      });
+      if (claimed.count === 0 || amount <= 0)
+        throw new ConflictException(msg('NO_OUTSTANDING_EXCESS', 'Không có khoản bồi thường nào cần thanh toán.'));
+
+      const debited = await tx.wallet.updateMany({
+        where: { userId, availableBalance: { gte: amount } },
+        data: { availableBalance: { decrement: amount } },
+      });
+      if (debited.count === 0)
+        throw new BadRequestException(msg('INSUFFICIENT_BALANCE', 'Số dư ví không đủ. Vui lòng nạp thêm tiền rồi thanh toán lại.'));
+      const payer = await tx.wallet.findUniqueOrThrow({ where: { userId } });
+      const provider = await tx.wallet.upsert({
+        where: { userId: d.booking.listing.providerId },
+        create: { userId: d.booking.listing.providerId, availableBalance: amount },
+        update: { availableBalance: { increment: amount } },
+      });
+      const note = `Bồi thường vượt cọc đơn thuê “${d.booking.listing.title}”`;
+      await tx.walletTransaction.createMany({
+        data: [
+          { walletId: payer.walletId, type: WalletTxType.DEBIT, amount, balanceAfter: payer.availableBalance, refType: 'dispute-excess', refId: disputeId, note },
+          { walletId: provider.walletId, type: WalletTxType.CREDIT, amount, balanceAfter: provider.availableBalance, refType: 'dispute-excess', refId: disputeId, note },
+        ],
+      });
+      await tx.notification.create({
+        data: {
+          userId: d.booking.listing.providerId, type: NotificationType.PAYMENT, title: 'Đã nhận tiền bồi thường',
+          body: `Người thuê đã trả ${amount.toLocaleString('vi-VN')}₫ bồi thường vượt cọc cho đơn “${d.booking.listing.title}”.`,
+          data: { disputeId, bookingId: d.booking.id },
+        },
+      });
+      await this.audit.log(tx, ctx, {
+        action: 'DISPUTE_EXCESS_UPDATED', entityType: 'Dispute', entityId: disputeId,
+        before: { excessStatus: ExcessStatus.OUTSTANDING }, after: { excessStatus: ExcessStatus.PAID, amount, via: 'WALLET' },
       });
       return this.present(await this.loadFull(tx, disputeId), userId);
     });

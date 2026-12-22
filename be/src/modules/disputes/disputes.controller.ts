@@ -33,6 +33,13 @@ export class DisputesController {
     return this.svc.submit(req.authUserId, id, dto, requestContext(req));
   }
 
+  @Post('disputes/:id/pay-excess')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Traveler trả khoản bồi thường vượt cọc bằng ví' })
+  payExcess(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.svc.payExcess(req.authUserId, id, requestContext(req));
+  }
+
   @Post('disputes/upload-evidence')
   @HttpCode(200)
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
