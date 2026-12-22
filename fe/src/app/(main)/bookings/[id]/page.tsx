@@ -483,7 +483,7 @@ function BookingDetailContent() {
               {inspectionFee > 0 && (
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0" style={{ color: '#5a6b85' }} title="Trả cho nhân viên FlexTrip có mặt kiểm tra thiết bị khi giao và khi nhận lại. Nhân viên không thu hộ tiền thuê hay tiền cọc.">
-                    Phí kiểm định (nhân viên giao nhận)
+                    Phí giao nhận &amp; bảo hiểm (nhân viên giao nhận)
                   </span>
                   <span className="shrink-0 whitespace-nowrap text-right" style={{ color: '#0f1729' }}>{inspectionFee.toLocaleString('vi-VN')} VND</span>
                 </div>
@@ -585,7 +585,7 @@ function BookingDetailContent() {
                     )}
                     {inspectionFee > 0 && (
                       <li className="flex items-baseline justify-between gap-3">
-                        <span>Phí kiểm định <span className="text-amber-700">(nhân viên giao nhận)</span></span>
+                        <span>Phí giao nhận &amp; bảo hiểm <span className="text-amber-700">(nhân viên giao nhận)</span></span>
                         <strong className="shrink-0 whitespace-nowrap">{inspectionFee.toLocaleString('vi-VN')} VND</strong>
                       </li>
                     )}
@@ -690,7 +690,7 @@ function BookingDetailContent() {
             {booking.handoverMode && ['CONFIRMED', 'IN_PROGRESS'].includes(booking.status) && (
               <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs leading-relaxed text-slate-700">
                 <p className="font-semibold text-slate-900">
-                  Hình thức bàn giao: {booking.handoverMode === 'SELF' ? 'Hai bên tự bàn giao' : 'Có nhân viên kiểm định'}
+                  Hình thức bàn giao: {booking.handoverMode === 'SELF' ? 'Hai bên tự bàn giao' : 'Có nhân viên giao nhận'}
                 </p>
                 {booking.handoverReason && <p className="mt-0.5">{booking.handoverReason}.</p>}
               </div>

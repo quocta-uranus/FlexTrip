@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DeliveryMethod } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsDateString, IsEnum, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, IsArray, IsDateString, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 
 export class AddCartItemDto {
@@ -19,8 +19,10 @@ export class AddCartItemDto {
   @IsOptional() @IsEnum(DeliveryMethod)
   deliveryMethod?: DeliveryMethod;
 
-  @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(300)
+  @ApiPropertyOptional({ description: 'Bắt buộc khi deliveryMethod = DELIVERY' })
+  @ValidateIf((o: { deliveryMethod?: DeliveryMethod }) => o.deliveryMethod === DeliveryMethod.DELIVERY)
+  @IsNotEmpty({ message: 'Vui lòng nhập địa chỉ giao hàng' })
+  @IsString() @MaxLength(300)
   deliveryAddress?: string;
 }
 

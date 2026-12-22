@@ -2,8 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BookingStatus, DeliveryMethod } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
-  IsDateString, IsEnum, IsIn, IsInt, IsOptional,
-  IsString, Max, MaxLength, Min, MinLength,
+  IsDateString, IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional,
+  IsString, Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 
@@ -21,8 +21,10 @@ export class CreateBookingDto {
   @IsOptional() @IsEnum(DeliveryMethod)
   deliveryMethod?: DeliveryMethod;
 
-  @ApiPropertyOptional()
-  @IsOptional() @IsString() @MaxLength(300)
+  @ApiPropertyOptional({ description: 'Bắt buộc khi deliveryMethod = DELIVERY' })
+  @ValidateIf((o: { deliveryMethod?: DeliveryMethod }) => o.deliveryMethod === DeliveryMethod.DELIVERY)
+  @IsNotEmpty({ message: 'Vui lòng nhập địa chỉ giao hàng' })
+  @IsString() @MaxLength(300)
   deliveryAddress?: string;
 
   @ApiPropertyOptional()
