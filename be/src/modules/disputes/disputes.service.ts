@@ -43,7 +43,8 @@ export class DisputesService {
       const rule = SCENARIOS[dto.scenario];
       if (side !== rule.opener)
         throw new ForbiddenException(msg('SCENARIO_NOT_ALLOWED', `Tình huống "${rule.label}" do ${rule.opener === DisputeSide.PROVIDER ? 'chủ thiết bị' : 'người thuê'} khiếu nại.`));
-      this.assertWindow(booking, dto.scenario);
+      const { claim_window_hours } = await readConfig(tx, ['claim_window_hours'] as const);
+      this.assertWindow(booking, dto.scenario, claim_window_hours === 0);
       if (
         (dto.scenario === DisputeScenario.DAMAGE_MINOR || dto.scenario === DisputeScenario.DAMAGE_MAJOR_OR_LOST) &&
         !dto.requestedAmount
@@ -176,16 +177,21 @@ export class DisputesService {
   private assertWindow(
     b: { status: BookingStatus; claimDeadlineAt: Date | null; startDate: Date; endDate: Date; payment: { rentalPaidAt: Date | null } | null },
     scenario: DisputeScenario,
+    // Cửa sổ 0 giờ là chia tiền ngay chứ không cấm khiếu nại; bồi thường vượt cọc đã hoàn sẽ thành công nợ của khách
+    claimAlwaysOpen: boolean,
   ) {
-    const inClaimWindow = b.status === BookingStatus.COMPLETED && !!b.claimDeadlineAt && b.claimDeadlineAt.getTime() >= Date.now();
+    const inClaimWindow = b.status === BookingStatus.COMPLETED
+      && (claimAlwaysOpen || (!!b.claimDeadlineAt && b.claimDeadlineAt.getTime() >= Date.now()));
+    // Đơn chưa hoàn thành thì cọc còn đang giữ nên khiếu nại được ngay, không cần chờ khách trả đồ
+    const awaitingReturnCheck = b.status === BookingStatus.IN_PROGRESS;
     const bad = (m: string) => new ConflictException(msg('OUTSIDE_CLAIM_WINDOW', m));
     switch (scenario) {
       case DisputeScenario.DAMAGE_MINOR:
       case DisputeScenario.DAMAGE_MAJOR_OR_LOST:
-        if (!inClaimWindow) throw bad('Chỉ khiếu nại hư hỏng sau khi trả đồ và trong thời hạn khiếu nại.');
+        if (!inClaimWindow && !awaitingReturnCheck) throw bad('Chỉ khiếu nại hư hỏng khi đơn đang trong kỳ thuê hoặc trong thời hạn khiếu nại sau khi hoàn thành.');
         return;
       case DisputeScenario.LATE_RETURN:
-        if (!(inClaimWindow || (b.status === BookingStatus.IN_PROGRESS && daysPast(b.endDate) > 0)))
+        if (!(inClaimWindow || awaitingReturnCheck || (b.status === BookingStatus.IN_PROGRESS && daysPast(b.endDate) > 0)))
           throw bad('Chỉ khiếu nại trả trễ khi đơn đã quá ngày trả, hoặc trong thời hạn khiếu nại sau khi trả đồ.');
         return;
       case DisputeScenario.TRAVELER_NO_SHOW:
