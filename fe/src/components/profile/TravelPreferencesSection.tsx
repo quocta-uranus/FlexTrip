@@ -184,9 +184,11 @@ function PreferenceCard({
             <p className="font-semibold text-gray-800" style={{ lineHeight: 1.3 }}>
               {tripTypeLabel(pref.tripType)}
             </p>
-            <p className="mt-0.5 text-xs text-gray-400">
-              Cập nhật {new Date(pref.updatedAt).toLocaleDateString('vi-VN')}
-            </p>
+            {pref.updatedAt && !Number.isNaN(new Date(pref.updatedAt).getTime()) && (
+              <p className="mt-0.5 text-xs text-gray-400">
+                Cập nhật {new Date(pref.updatedAt).toLocaleDateString('vi-VN')}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
