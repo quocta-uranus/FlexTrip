@@ -260,7 +260,7 @@ function DisputeCard({ bookingId, dispute: d, autoOpen, role }: { bookingId: str
       {d.deductedFromDeposit > 0 && <p className="mt-2 text-xs text-slate-600">Đã trừ từ cọc bồi thường: {vnd(d.deductedFromDeposit)}</p>}
       {d.excessAmount > 0 && (
         <p className="mt-2 text-xs text-amber-800">
-          Phần vượt cọc {vnd(d.excessAmount)} {d.excessStatus === 'OUTSTANDING' ? 'chưa thanh toán.' : d.excessStatus === 'PAID' ? 'đã thanh toán.' : 'đã được miễn.'}
+          {d.excessStatus === 'PAID' ? `Đã thanh toán ${vnd(d.excessAmount)}.` : d.excessStatus === 'WAIVED' ? `Khoản ${vnd(d.excessAmount)} đã được miễn.` : `Chưa thanh toán ${vnd(d.excessAmount)}.`}
         </p>
       )}
       {d.excessAmount > 0 && d.excessStatus === 'OUTSTANDING' && role === 'traveler' && <PayExcess bookingId={bookingId} dispute={d} />}

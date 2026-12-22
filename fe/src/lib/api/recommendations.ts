@@ -3,9 +3,18 @@ import type { Listing } from '@/types/listing';
 
 export type RecommendedListing = Listing & { aiReason: string };
 
+export interface PersonalizationSummary {
+  interests: Array<{ activity: string; label: string; source: 'declared' | 'trip' | 'bio' | 'behavior' }>;
+  ageBand: string | null;
+  gender: string | null;
+  budget: { min: number | null; max: number | null } | null;
+  missing: string[];
+}
+
 export interface RecommendationResult {
   source: 'personalized' | 'popular' | 'similar';
   items: RecommendedListing[];
+  profile?: PersonalizationSummary;
 }
 
 export const recommendationsApi = {

@@ -6,6 +6,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   EmbeddableListing, SearchTerm, blendScore, contentHash, cosine, embeddingText, isRepeatedSearch, searchAffinity, weightedMean,
 } from './recommendations.math';
+import {
+  AGE_BAND_LABEL, ACTIVITY_LABEL, Activity, Interests, ageBandOf, ageOf, behaviorInterests, budgetFit, decay,
+  declaredInterests, diversify, interestAffinity, listingActivities, mergeInterests, segmentPrior,
+} from './personalization.math';
 
 const EMBEDDING_MODEL = 'gemini-embedding-001';
 const EMBEDDING_DIM = 768;
@@ -25,9 +29,18 @@ const SEARCH_USED = 20;
 const SEARCH_DEDUP_MS = 10 * 60_000;
 // Weight of a search match next to the 0.75 similarity term of blendScore
 const SEARCH_WEIGHT = 0.2;
+// Personalisation terms sit beside blendScore (~0.4-0.7 for behaviour-based similarity): a declared interest has to be able to
+// outrank a generic look-alike, while budget and peer-group stay tie-breakers
+const AFFINITY_WEIGHT = 0.55;
+const BUDGET_WEIGHT = 0.12;
+const SEGMENT_WEIGHT = 0.08;
+const SEGMENT_CACHE_MS = 10 * 60_000;
+const SEGMENT_HISTORY_DAYS = 365;
+const SEGMENT_HISTORY_LIMIT = 3000;
 
 const candidateSelect = {
   id: true, title: true, description: true, category: true, location: true, amenities: true, providerId: true,
+  price: true, minRentalDays: true,
   embedding: { select: { vector: true, contentHash: true } },
   provider: { select: { providerProfile: { select: { ratingAvg: true } } } },
   _count: { select: { bookings: true } },
@@ -40,9 +53,19 @@ export interface RecommendedListing {
   [key: string]: unknown;
 }
 
+export interface PersonalizationSummary {
+  interests: Array<{ activity: Activity; label: string; source: 'declared' | 'trip' | 'bio' | 'behavior' }>;
+  ageBand: string | null;
+  gender: string | null;
+  budget: { min: number | null; max: number | null } | null;
+  /** Thông tin hồ sơ còn thiếu, để người dùng bổ sung cho gợi ý sát hơn */
+  missing: string[];
+}
+
 export interface RecommendationResult {
   source: 'personalized' | 'popular' | 'similar';
   items: RecommendedListing[];
+  profile?: PersonalizationSummary;
 }
 
 type Signal = { listingId: string; weight: number; verb: string };
@@ -128,60 +151,71 @@ export class RecommendationsService implements OnApplicationBootstrap {
   }
 
   async forYou(userId: string, limit: number): Promise<RecommendationResult> {
-    const [signals, searches] = await Promise.all([this.collectSignals(userId), this.recentSearches(userId)]);
-    const candidates = (await this.loadActive()).filter(
-      (c) => c.providerId !== userId && !signals.has(c.id),
-    );
+    const [signals, searches, persona] = await Promise.all([
+      this.collectSignals(userId), this.recentSearches(userId), this.loadPersona(userId),
+    ]);
+    const candidates = (await this.loadActive()).filter((c) => c.providerId !== userId && !signals.has(c.id));
 
-    if (signals.size === 0 && searches.length === 0) return this.popular(candidates, limit);
-
-    if (signals.size === 0) {
-      // No booking, wish or review yet: the searches alone decide, and listings that match none of them are left out
-      const ranked = candidates
-        .map((c) => ({ c, match: searchAffinity(c, searches) }))
-        .filter((x) => x.match.score > 0)
-        .map(({ c, match }) => ({
-          id: c.id,
-          score: match.score + blendScore({ similarity: 0, sameCategory: false, sameLocation: false, rating: this.rating(c), bookings: c._count.bookings }),
-          reason: this.searchReason(match.term),
-        }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, limit);
-      return ranked.length > 0 ? { source: 'personalized', items: await this.hydrate(ranked) } : this.popular(candidates, limit);
-    }
-
-    const signalRows = await this.prisma.listing.findMany({
-      where: { id: { in: [...signals.keys()] } },
-      select: candidateSelect,
-    });
+    const signalRows = signals.size
+      ? await this.prisma.listing.findMany({ where: { id: { in: [...signals.keys()] } }, select: candidateSelect })
+      : [];
     await this.ensureEmbeddings(signalRows);
 
-    const profile = weightedMean(
+    const behavior = behaviorInterests(
+      signalRows.map((r) => ({ acts: listingActivities(r), weight: signals.get(r.id)?.weight ?? 0 })),
+    );
+    const interests = mergeInterests(persona.declared, behavior);
+    const summary = this.summarise(persona, interests);
+
+    const hasBehavior = signalRows.length > 0;
+    if (!hasBehavior && searches.length === 0 && persona.declared.size === 0) {
+      return { ...(await this.popular(candidates, limit)), profile: summary };
+    }
+
+    const profileVec = weightedMean(
       signalRows.map((r) => ({ vector: r.embedding?.vector ?? [], weight: signals.get(r.id)?.weight ?? 0 })),
     );
     const categories = new Set(signalRows.map((r) => r.category));
     const locations = new Set(signalRows.map((r) => r.location));
+    const prior = persona.segment.band || persona.segment.gender
+      ? segmentPrior((await this.segmentHistory()).filter((h) => h.travelerId !== userId), persona.segment)
+      : new Map<Activity, number>();
 
-    const ranked = candidates
-      .map((c) => {
-        const vec = c.embedding?.vector ?? [];
-        const match = searchAffinity(c, searches);
-        const score =
-          blendScore({
-            similarity: profile && vec.length ? cosine(profile, vec) : 0,
-            sameCategory: categories.has(c.category),
-            sameLocation: locations.has(c.location),
-            rating: this.rating(c),
-            bookings: c._count.bookings,
-          }) +
-          match.score * SEARCH_WEIGHT;
-        const reason = match.score >= 0.7 ? this.searchReason(match.term) : this.reasonFor(c, signalRows, signals);
-        return { id: c.id, score, reason };
-      })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
+    const scored = candidates.map((c) => {
+      const acts = listingActivities(c);
+      const aff = interestAffinity(acts, interests);
+      const fit = budgetFit(Number(c.price), c.minRentalDays, persona.budgetMin, persona.budgetMax);
+      let peer = 0;
+      for (const [a, w] of acts) peer = Math.max(peer, (prior.get(a) ?? 0) * w);
+      const match = searchAffinity(c, searches);
+      const vec = c.embedding?.vector ?? [];
+      const quality = blendScore({
+        similarity: profileVec && vec.length ? cosine(profileVec, vec) : 0,
+        sameCategory: categories.has(c.category),
+        sameLocation: locations.has(c.location),
+        rating: this.rating(c),
+        bookings: c._count.bookings,
+      });
+      const score =
+        quality + match.score * SEARCH_WEIGHT + aff.score * AFFINITY_WEIGHT + (fit ?? 0) * BUDGET_WEIGHT + peer * SEGMENT_WEIGHT;
+      return { c, id: c.id, score, aff, fit, peer, match, category: c.category };
+    });
 
-    return { source: 'personalized', items: await this.hydrate(ranked) };
+    // Chưa có hành vi thì chỉ giữ thiết bị thật sự liên quan tới điều người dùng đã khai hoặc đã tìm
+    const eligible = hasBehavior ? scored : scored.filter((x) => x.aff.score > 0 || x.match.score > 0);
+    if (eligible.length === 0) return { ...(await this.popular(candidates, limit)), profile: summary };
+
+    const top = diversify(eligible, limit, (x) => x.category).map((x) => ({
+      id: x.id,
+      reason: this.personalReason(x, interests, persona, signalRows, signals, summary),
+    }));
+    // Kho ít thiết bị đúng sở thích thì bổ sung thiết bị phổ biến để danh sách không quá ngắn
+    const MIN_ITEMS = Math.min(limit, 4);
+    if (top.length < MIN_ITEMS) {
+      const taken = new Set(top.map((t) => t.id));
+      top.push(...this.popularRanked(candidates.filter((c) => !taken.has(c.id))).slice(0, MIN_ITEMS - top.length));
+    }
+    return { source: 'personalized', items: await this.hydrate(top), profile: summary };
   }
 
   // ─── AI search by need ────────────────────────────────────────────────────
@@ -242,41 +276,150 @@ export class RecommendationsService implements OnApplicationBootstrap {
 
   // ─── internals ────────────────────────────────────────────────────────────
 
-  private async popular(candidates: Row[], limit: number): Promise<RecommendationResult> {
-    const ranked = candidates
+  private popularRanked(candidates: Row[]) {
+    return candidates
       .map((c) => ({
         id: c.id,
         score: blendScore({ similarity: 0, sameCategory: false, sameLocation: false, rating: this.rating(c), bookings: c._count.bookings }),
         reason: c._count.bookings > 0 ? 'Được thuê nhiều trên FlexTrip' : 'Mới trên FlexTrip',
       }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
-    return { source: 'popular', items: await this.hydrate(ranked) };
+      .sort((a, b) => b.score - a.score);
+  }
+
+  private async popular(candidates: Row[], limit: number): Promise<RecommendationResult> {
+    return { source: 'popular', items: await this.hydrate(this.popularRanked(candidates).slice(0, limit)) };
   }
 
   private async collectSignals(userId: string): Promise<Map<string, Signal>> {
     const [wishlist, bookings, reviews] = await Promise.all([
-      this.prisma.wishlist.findMany({ where: { userId }, select: { listingId: true }, orderBy: { createdAt: 'desc' }, take: 30 }),
+      this.prisma.wishlist.findMany({ where: { userId }, select: { listingId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 30 }),
       this.prisma.booking.findMany({
         where: { travelerId: userId, status: { notIn: ['CANCELLED', 'PENDING_PAYMENT'] } },
-        select: { listingId: true }, orderBy: { createdAt: 'desc' }, take: 20,
+        select: { listingId: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 20,
       }),
       this.prisma.review.findMany({
         where: { authorId: userId, rating: { gte: 4 }, listingId: { not: null } },
-        select: { listingId: true }, take: 20,
+        select: { listingId: true, createdAt: true }, take: 20,
       }),
     ]);
 
     const signals = new Map<string, Signal>();
-    const add = (listingId: string | null, weight: number, verb: string) => {
+    // Tương tác càng cũ càng ít trọng số (xem decay)
+    const add = (listingId: string | null, weight: number, verb: string, at: Date) => {
       if (!listingId) return;
+      const w = weight * decay((Date.now() - at.getTime()) / 86_400_000);
       const prev = signals.get(listingId);
-      if (!prev || weight > prev.weight) signals.set(listingId, { listingId, weight, verb });
+      if (!prev || w > prev.weight) signals.set(listingId, { listingId, weight: w, verb });
     };
-    wishlist.forEach((w) => add(w.listingId, 2, 'lưu'));
-    reviews.forEach((r) => add(r.listingId, 2, 'đánh giá cao'));
-    bookings.forEach((b) => add(b.listingId, 3, 'thuê'));
+    wishlist.forEach((w) => add(w.listingId, 2, 'lưu', w.createdAt));
+    reviews.forEach((r) => add(r.listingId, 2, 'đánh giá cao', r.createdAt));
+    bookings.forEach((b) => add(b.listingId, 3, 'thuê', b.createdAt));
     return signals;
+  }
+
+  // Hồ sơ người dùng: sở thích đã khai, giới thiệu bản thân, giới tính, tuổi, ngân sách
+  private async loadPersona(userId: string) {
+    const [user, prefs] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { gender: true, dateOfBirth: true, bio: true } }),
+      this.prisma.travelPreference.findMany({ where: { userId } }),
+    ]);
+    const facts = prefs.map((p) => ({
+      tripType: p.tripType,
+      preferredCategories: p.preferredCategories,
+      budgetMin: p.budgetMin == null ? null : Number(p.budgetMin),
+      budgetMax: p.budgetMax == null ? null : Number(p.budgetMax),
+    }));
+    const mins = facts.map((f) => f.budgetMin).filter((v): v is number => v != null);
+    const maxs = facts.map((f) => f.budgetMax).filter((v): v is number => v != null);
+    const age = ageOf(user?.dateOfBirth ?? null);
+    const band = ageBandOf(age);
+    return {
+      declared: declaredInterests(facts, user?.bio?.trim() || null),
+      gender: user?.gender ?? null,
+      segment: { gender: user?.gender ?? null, band },
+      budgetMin: mins.length ? Math.min(...mins) : null,
+      budgetMax: maxs.length ? Math.max(...maxs) : null,
+      hasBio: !!user?.bio?.trim(),
+      hasCategories: facts.some((f) => f.preferredCategories.length > 0),
+    };
+  }
+
+  private segmentCache: { at: number; rows: Array<{ travelerId: string; gender: string | null; band: ReturnType<typeof ageBandOf>; acts: Activity[] }> } | null = null;
+
+  // Đơn thuê của mọi người dùng theo nhóm tuổi và giới tính, để biết nhóm tương tự hay thuê gì
+  private async segmentHistory() {
+    if (this.segmentCache && Date.now() - this.segmentCache.at < SEGMENT_CACHE_MS) return this.segmentCache.rows;
+    const bookings = await this.prisma.booking.findMany({
+      where: {
+        status: { notIn: ['CANCELLED', 'PENDING_PAYMENT'] },
+        createdAt: { gte: new Date(Date.now() - SEGMENT_HISTORY_DAYS * 86_400_000) },
+      },
+      select: {
+        travelerId: true,
+        traveler: { select: { gender: true, dateOfBirth: true } },
+        listing: { select: { category: true, title: true, description: true, amenities: true } },
+      },
+      take: SEGMENT_HISTORY_LIMIT,
+      orderBy: { createdAt: 'desc' },
+    });
+    const rows = bookings.map((b) => ({
+      travelerId: b.travelerId,
+      gender: b.traveler.gender ?? null,
+      band: ageBandOf(ageOf(b.traveler.dateOfBirth)),
+      acts: [...listingActivities(b.listing).keys()],
+    }));
+    this.segmentCache = { at: Date.now(), rows };
+    return rows;
+  }
+
+  private summarise(persona: Awaited<ReturnType<RecommendationsService['loadPersona']>>, interests: Interests): PersonalizationSummary {
+    const missing = [
+      !persona.hasCategories && 'sở thích du lịch',
+      !persona.segment.band && 'ngày sinh',
+      !persona.gender && 'giới tính',
+      !persona.hasBio && 'giới thiệu bản thân',
+      persona.budgetMin == null && persona.budgetMax == null && 'ngân sách',
+    ].filter((x): x is string => !!x);
+    return {
+      interests: [...interests.entries()]
+        .sort((a, b) => b[1].weight - a[1].weight)
+        .slice(0, 4)
+        .map(([activity, x]) => ({ activity, label: ACTIVITY_LABEL[activity], source: x.source })),
+      ageBand: persona.segment.band ? AGE_BAND_LABEL[persona.segment.band] : null,
+      gender: persona.gender,
+      budget: persona.budgetMin != null || persona.budgetMax != null ? { min: persona.budgetMin, max: persona.budgetMax } : null,
+      missing,
+    };
+  }
+
+  private personalReason(
+    x: { c: Row; aff: { score: number; best: Activity | null }; fit: number | null; peer: number; match: { score: number; term: SearchTerm | null } },
+    interests: Interests,
+    persona: Awaited<ReturnType<RecommendationsService['loadPersona']>>,
+    signalRows: Row[],
+    signals: Map<string, Signal>,
+    summary: PersonalizationSummary,
+  ): string {
+    const parts: string[] = [];
+    const best = x.aff.best ? { activity: x.aff.best, ...interests.get(x.aff.best)! } : null;
+    if (x.match.score >= 0.7) {
+      parts.push(this.searchReason(x.match.term));
+    } else if (best && x.aff.score >= 0.4) {
+      const label = ACTIVITY_LABEL[best.activity];
+      parts.push(
+        best.source === 'declared' ? `Hợp sở thích ${label} bạn đã chọn`
+          : best.source === 'trip' ? `Hợp chuyến đi ${label} của bạn`
+          : best.source === 'bio' ? `Hợp sở thích ${label} trong giới thiệu của bạn`
+          : `Giống gu ${label} bạn hay thuê`,
+      );
+    } else if (signalRows.length) {
+      parts.push(this.reasonFor(x.c, signalRows, signals));
+    }
+    if (x.fit === 1 && summary.budget) parts.push('trong ngân sách');
+    if (x.peer >= 0.6 && persona.segment.band) parts.push(`nhóm ${AGE_BAND_LABEL[persona.segment.band]} hay thuê`);
+    if (parts.length === 0) return 'Có thể bạn quan tâm';
+    const text = parts.join(' · ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
   // Explains the pick by the most similar thing the user already interacted with
