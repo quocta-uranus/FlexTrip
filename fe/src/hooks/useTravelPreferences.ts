@@ -44,6 +44,7 @@ export function useCreatePreference() {
     mutationFn: (data) => userApi.addPreference(data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: prefQueryKey(userId) });
+      qc.invalidateQueries({ queryKey: ['recommendations'] });
     },
   });
 }
@@ -61,6 +62,7 @@ export function useUpdatePreference() {
     mutationFn: ({ id, data }) => userApi.updatePreference(id, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: prefQueryKey(userId) });
+      qc.invalidateQueries({ queryKey: ['recommendations'] });
     },
   });
 }
@@ -74,6 +76,7 @@ export function useDeletePreference() {
     mutationFn: (id) => userApi.deletePreference(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: prefQueryKey(userId) });
+      qc.invalidateQueries({ queryKey: ['recommendations'] });
     },
   });
 }

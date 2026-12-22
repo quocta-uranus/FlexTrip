@@ -9,6 +9,7 @@ import { SiteHeader } from '@/components/layout/site-header';
 import { HeroSection } from '@/components/landing/figma/hero-section';
 import { CategoryCarousel } from './category-carousel';
 import { RecommendationRow } from '@/components/recommendations/recommendation-row';
+import { PersonalizationBanner } from '@/components/recommendations/personalization-banner';
 import { UpcomingTripCard, pickUpcomingBooking } from './upcoming-trip-card';
 import { ProviderTaskCard } from './provider-task-card';
 
@@ -64,6 +65,7 @@ export function TravelerHome({ userName }: { userName: string }) {
           <ProviderTaskCard />
 
           <div className="mt-16 scroll-mt-28 lg:mt-20 [&>section]:mb-0">
+            <PersonalizationBanner profile={forYou?.profile} />
             <RecommendationRow
               title="Gợi ý dành riêng cho bạn"
               subtitle={
