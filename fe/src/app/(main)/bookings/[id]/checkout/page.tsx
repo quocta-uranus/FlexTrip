@@ -164,7 +164,7 @@ export default function CheckoutPage() {
 
             {isProvider && booking.handoverMode !== 'SELF' && (
               <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-                {booking.assignedStaff ? <>Nhân viên <strong>{booking.assignedStaff.name}</strong></> : 'Nhân viên kiểm định'} sẽ kiểm tra, nhận lại thiết bị và hoàn thành cuộc thuê.
+                {booking.assignedStaff ? <>Nhân viên <strong>{booking.assignedStaff.name}</strong></> : 'Nhân viên giao nhận'} sẽ kiểm tra, nhận lại thiết bị và hoàn thành cuộc thuê.
                 Bạn không cần thao tác bước này.
               </p>
             )}

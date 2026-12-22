@@ -234,7 +234,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             {b.handoverMode && (
               <div className="rounded-xl border border-[#e2e8f3] p-4">
                 <p className="mb-1 text-sm font-bold text-[#5a6b85] uppercase tracking-wide">Hình thức bàn giao</p>
-                <p className="text-sm font-semibold text-[#0f1729]">{b.handoverMode === 'SELF' ? 'Hai bên tự bàn giao' : 'Có nhân viên kiểm định'}</p>
+                <p className="text-sm font-semibold text-[#0f1729]">{b.handoverMode === 'SELF' ? 'Hai bên tự bàn giao' : 'Có nhân viên giao nhận'}</p>
                 {b.handoverReason && <p className="mt-0.5 text-xs text-[#5a6b85]">{b.handoverReason}</p>}
                 {b.handoverMode === 'SELF' && b.status === 'CONFIRMED' && !b.checkedInAt && <RequireStaffForm bookingId={b.id} />}
                 {b.canSettleNow && <SettleNowButton bookingId={b.id} />}

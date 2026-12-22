@@ -240,7 +240,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
           <p className="font-bold text-[#0f1729]">Thu nhập dự kiến của đơn này</p>
           <dl className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="text-[#5a6b85]">Tiền công kiểm định (khách trả)</dt>
+              <dt className="text-[#5a6b85]">Tiền công giao nhận (khách trả)</dt>
               <dd className="shrink-0 font-semibold text-[#0f1729]">{Number(booking.inspectionFee ?? 0).toLocaleString('vi-VN')} VND</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">

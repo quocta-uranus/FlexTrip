@@ -509,7 +509,7 @@ export class PaymentsService implements OnApplicationBootstrap {
               amount: inspectionFee,
               refType: 'inspection-fee',
               refId: payment.id,
-              note: `Phí kiểm định đơn “${booking.listing.title}”`,
+              note: `Phí giao nhận & bảo hiểm đơn “${booking.listing.title}”`,
             },
           });
         // Tiền thuê và cọc đều nằm trong escrow: tiền thuê tới khi chia, cọc tới khi hoàn hoặc bồi thường

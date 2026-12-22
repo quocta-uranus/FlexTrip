@@ -454,7 +454,7 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
                 error={errors.marketValue?.message}
                 hint={
                   tiers
-                    ? `Quyết định mức cọc bảo đảm. Từ ${tiers.mid.toLocaleString('vi-VN')} ₫ cần nhân viên kiểm định khi giao nhận; từ ${tiers.high.toLocaleString('vi-VN')} ₫ cần hồ sơ cam kết và Admin duyệt trước khi đăng.`
+                    ? `Quyết định mức cọc bảo đảm. Từ ${tiers.mid.toLocaleString('vi-VN')} ₫ cọc cao hơn, giao tận nơi sẽ có nhân viên giao nhận và thu phí bảo hiểm rủi ro; từ ${tiers.high.toLocaleString('vi-VN')} ₫ cần hồ sơ cam kết và Admin duyệt trước khi đăng.`
                     : 'Quyết định mức cọc bảo đảm khách phải đóng.'
                 }
               >
@@ -463,7 +463,7 @@ export function ListingForm({ mode, listing, isPending, errorMessage, onSubmit }
               {(isMidTier || isHighTier) && (
                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
                   {isHighTier ? 'Mức giá trị CAO' : 'Mức giá trị TRUNG BÌNH'}
-                  {isHighTier ? ': tin chỉ được đăng sau khi Admin duyệt hồ sơ cam kết bên dưới.' : ': đơn thuê sẽ có nhân viên kiểm định.'}
+                  {isHighTier ? ': tin chỉ được đăng sau khi Admin duyệt hồ sơ cam kết bên dưới.' : ': đơn giao tận nơi sẽ có nhân viên giao nhận và thu phí bảo hiểm rủi ro.'}
                 </p>
               )}
               {isHighTier && (

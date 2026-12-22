@@ -22,9 +22,9 @@ export interface StaffEarnings {
   fixed: number;
   /** B: theo giá trị đơn, lấy từ phần sàn */
   value: number;
-  /** C: phụ phí đồ giá trị cao, khách trả */
+  /** C: phí bảo hiểm rủi ro đồ giá trị cao, khách trả */
   highValue: number;
-  /** Phí kiểm định khách trả = A + C */
+  /** Phí giao nhận & bảo hiểm khách trả = A + C */
   inspectionFee: number;
   total: number;
 }
@@ -46,7 +46,7 @@ export function staffEarnings(i: StaffEarningsInput): StaffEarnings {
 
 type Db = Pick<Prisma.TransactionClient, 'listing' | 'systemConfig'>;
 
-/** Phí kiểm định (A + C) của một đơn theo cấu hình hiện tại. */
+/** Phí giao nhận & bảo hiểm (A + C) của một đơn theo cấu hình hiện tại. */
 export async function computeInspectionFee(
   db: Db,
   b: { listingId: string; deliveryMethod: DeliveryMethod; rental: number },

@@ -134,7 +134,7 @@ export class CommissionService {
             balanceAfter: traveler.availableBalance,
             refType: 'inspection-fee',
             refId: bookingId,
-            note: `Hoàn phí kiểm định đơn “${booking.listing.title}” vì không có nhân viên bàn giao`,
+            note: `Hoàn phí giao nhận & bảo hiểm đơn “${booking.listing.title}” vì không có nhân viên bàn giao`,
           },
         });
       }

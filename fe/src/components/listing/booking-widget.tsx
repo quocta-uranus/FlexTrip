@@ -254,7 +254,7 @@ export function BookingWidget({ listing }: Props) {
         </div>
         {deliveryMethod === 'PICKUP' && listing.location && (
           <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-xs text-slate-600">
-            Nhận tại: <span className="font-semibold text-ink">{listing.location}</span>
+            Nhận tại: <span className="font-semibold text-ink">{listing.location}</span>. Bạn tự kiểm tra thiết bị khi nhận, không mất phí giao nhận.
           </p>
         )}
         {deliveryMethod === 'DELIVERY' && (
@@ -270,7 +270,7 @@ export function BookingWidget({ listing }: Props) {
               onChange={(e) => setDeliveryAddress(e.target.value)}
               className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-ink outline-none transition-colors placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
             />
-            <p className="mt-1.5 text-xs text-slate-500">Chủ thiết bị sẽ liên hệ xác nhận phí giao (nếu có).</p>
+            <p className="mt-1.5 text-xs text-slate-500">Nhân viên FlexTrip sẽ giao, kiểm tra và nhận lại thiết bị. Phí giao nhận (kèm bảo hiểm rủi ro với thiết bị giá trị cao) được chốt khi chủ thiết bị xác nhận đơn.</p>
           </div>
         )}
       </div>

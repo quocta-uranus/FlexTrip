@@ -137,7 +137,7 @@ export class RefundService {
     });
     if (claimed.count === 0) return 0;
 
-    const note = `Hoàn phí kiểm định đơn thuê “${booking.listing.title}” do đơn bị huỷ`;
+    const note = `Hoàn phí giao nhận & bảo hiểm đơn thuê “${booking.listing.title}” do đơn bị huỷ`;
     const wallet = await tx.wallet.upsert({
       where: { userId: booking.travelerId },
       create: { userId: booking.travelerId, availableBalance: fee },

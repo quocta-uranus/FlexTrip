@@ -210,7 +210,7 @@ export class DisruptionService {
       data: {
         userId: b.travelerId, type: NotificationType.BOOKING,
         title: auto ? 'Đơn đã được hoàn 100% tự động' : 'Đã xử lý đơn bị ảnh hưởng',
-        body: `Đơn "${b.listing.title}" đã được huỷ không mất phí và hoàn 100% mọi khoản, kể cả cọc và phí kiểm định.`,
+        body: `Đơn "${b.listing.title}" đã được huỷ không mất phí và hoàn 100% mọi khoản, kể cả cọc và phí giao nhận.`,
         data: { bookingId: b.id },
       },
     });
