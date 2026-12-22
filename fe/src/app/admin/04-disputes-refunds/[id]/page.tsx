@@ -401,7 +401,7 @@ export default function DisputeDetailPage() {
                     Vượt cọc (công nợ của traveler): <strong>{formatVnd(data.excessAmount)}</strong> ·{' '}
                     {{ OUTSTANDING: 'Chưa thanh toán', PAID: 'Đã thanh toán', WAIVED: 'Đã miễn', NONE: '' }[data.excessStatus]}
                   </p>
-                  <p className="mt-1 text-xs">Sàn không thu hộ phần này. Provider có thể dùng hồ sơ tranh chấp để tự khởi kiện theo hợp đồng. Traveler bị chặn đặt đơn mới cho tới khi xử lý.</p>
+                  <p className="mt-1 text-xs">Traveler trả phần này bằng nút “Trả tiền đền bù” (trừ ví, chuyển thẳng cho Provider). Nếu không trả, Provider có thể dùng hồ sơ tranh chấp để tự khởi kiện theo hợp đồng. Traveler bị chặn đặt đơn mới cho tới khi xử lý.</p>
                   {data.excessStatus === 'OUTSTANDING' && (
                     <div className="mt-2 flex gap-2">
                       {(['PAID', 'WAIVED'] as const).map((st) => (
@@ -548,7 +548,7 @@ export default function DisputeDetailPage() {
                         </div>
                       )}
                       <p className="mt-1 text-xs text-slate-500">
-                        Dùng khi traveler làm hư hỏng thiết bị hoặc trả trễ. Tiền được trừ vào cọc bảo đảm đang giữ ({formatVnd(data.securityDeposit.held ?? 0)}) và cộng vào ví provider. Phần vượt cọc được ghi thành công nợ, sàn không thu hộ.
+                        Dùng khi traveler làm hư hỏng thiết bị hoặc trả trễ. Tiền được trừ vào cọc bảo đảm đang giữ ({formatVnd(data.securityDeposit.held ?? 0)}) và cộng vào ví provider. Phần vượt cọc được ghi thành công nợ, Traveler tự trả bằng ví qua nút “Trả tiền đền bù”.
                       </p>
                       {form.formState.errors.penaltyAmount && (
                         <p className="mt-1 text-xs text-red-600">{form.formState.errors.penaltyAmount.message}</p>

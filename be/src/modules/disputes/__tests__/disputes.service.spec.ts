@@ -20,7 +20,7 @@ function build(booking: Row, openCount = 0) {
   };
   const prisma = { $transaction: async (fn: (t: typeof tx) => unknown) => fn(tx) };
   const audit = { log: async () => undefined };
-  return { svc: new DisputesService(prisma as never, audit as never), created };
+  return { svc: new DisputesService(prisma as never, audit as never, { settleAgreed: async () => null, afterCommit: async () => undefined } as never), created };
 }
 
 const ctx = {} as never;

@@ -718,6 +718,7 @@ export const disputeApi = {
     api.post(`/bookings/${bookingId}/disputes`, body) as Promise<PartyDispute>,
   submit: (id: string, body: { statement: string; photoUrls?: string[]; agrees?: boolean; amount?: number }) =>
     api.post(`/disputes/${id}/submissions`, body) as Promise<PartyDispute>,
+  payExcess: (id: string) => api.post(`/disputes/${id}/pay-excess`, {}) as Promise<PartyDispute>,
   uploadEvidence: (file: File) => {
     const fd = new FormData();
     fd.append('file', file);
