@@ -31,8 +31,8 @@ export function categoryActivities(category: string): Activity[] {
 
 // Từ khóa đã bỏ dấu, dùng cho cả mô tả thiết bị lẫn phần giới thiệu bản thân của người dùng
 const KEYWORDS: Record<Activity, string[]> = {
-  BEACH: ['bien', 'bai bien', 'luot song', 'lan bien', 'snorkel', 'boi ', 'kayak', 'paddle', 'sup ', 'dao ', 'phao', 'do boi', 'nghi duong'],
-  TREKKING: ['leo nui', 'trekking', 'hiking', 'nui ', 'deo ', 'phuot', 'giay leo', 'gay leo', 'ba lo', 'balo', 'chinh phuc'],
+  BEACH: ['bien', 'bai bien', 'luot song', 'lan bien', 'snorkel', 'boi ', 'kayak', 'paddle', 'sup ', 'phao', 'do boi', 'nghi duong'],
+  TREKKING: ['leo nui', 'trekking', 'hiking', 'phuot', 'giay leo', 'gay leo', 'ba lo', 'balo', 'chinh phuc'],
   CAMPING: ['leu ', 'cam trai', 'camping', 'tui ngu', 'bep da ngoai', 'da ngoai', 'glamping'],
   CAMERA_GEAR: ['may anh', 'camera', 'gopro', 'osmo', 'gimbal', 'flycam', 'quay phim', 'chup anh', 'vlog', 'tripod', 'nhiep anh', 'song ao'],
   FAMILY: ['gia dinh', 'tre em', 'em be', 'xe day', 'tre nho', 'con nho', 'ba me', 'cha me'],
