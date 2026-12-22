@@ -193,7 +193,7 @@ export function segmentPrior(
 }
 
 /** Đẩy các mục cùng danh mục xuống để danh sách không toàn một loại thiết bị. */
-export function diversify<T extends { score: number }>(ranked: T[], limit: number, keyOf: (x: T) => string, penalty = 0.07): T[] {
+export function diversify<T extends { score: number }>(ranked: T[], limit: number, keyOf: (x: T) => string, penalty = 0.12): T[] {
   const pool = [...ranked].sort((a, b) => b.score - a.score);
   const picked: T[] = [];
   const seen = new Map<string, number>();
