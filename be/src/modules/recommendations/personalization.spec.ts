@@ -41,6 +41,12 @@ describe('personalisation', () => {
     expect(listingActivities(listing('STAY')).size).toBe(0);
   });
 
+  it('mô tả máy ảnh có "đeo vai", "núi" thoáng qua không bị coi là trekking', () => {
+    const acts = listingActivities(listing('CAMERA_GEAR', 'Máy ảnh Fujifilm X-S10', 'Có dây đeo vai, chụp phong cảnh núi non đẹp, bao đảo màu'));
+    expect(acts.has('TREKKING')).toBe(false);
+    expect(acts.has('BEACH')).toBe(false);
+  });
+
   it('từ khóa trong nội dung được nhận dù danh mục khác', () => {
     expect(listingActivities(listing('OTHER', 'Gậy leo núi carbon')).get('TREKKING')).toBe(0.6);
   });

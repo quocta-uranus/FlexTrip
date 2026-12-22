@@ -421,9 +421,8 @@ export class RecommendationsService implements OnApplicationBootstrap {
   ): string {
     const parts: string[] = [];
     const best = x.aff.best ? { activity: x.aff.best, ...interests.get(x.aff.best)! } : null;
-    if (x.match.score >= 0.7) {
-      parts.push(this.searchReason(x.match.term));
-    } else if (best && x.aff.score >= 0.4) {
+    if (x.match.score >= 0.7) parts.push(this.searchReason(x.match.term));
+    if (best && x.aff.score >= 0.4) {
       const label = ACTIVITY_LABEL[best.activity];
       parts.push(
         best.source === 'declared' ? `Hợp sở thích ${label} bạn đã chọn`
@@ -431,14 +430,12 @@ export class RecommendationsService implements OnApplicationBootstrap {
           : best.source === 'bio' ? `Hợp sở thích ${label} trong giới thiệu của bạn`
           : `Giống gu ${label} bạn hay thuê`,
       );
-    } else if (signalRows.length) {
-      parts.push(this.reasonFor(x.c, signalRows, signals));
     }
-    if (x.fit === 1 && summary.budget) parts.push('trong ngân sách');
-    if (x.peer >= 0.6 && persona.segment.band) parts.push(`nhóm ${AGE_BAND_LABEL[persona.segment.band]} hay thuê`);
+    if (parts.length === 0 && signalRows.length) parts.push(this.reasonFor(x.c, signalRows, signals));
+    if (x.peer >= 0.6 && persona.segment.band) parts.push(`Nhóm ${AGE_BAND_LABEL[persona.segment.band]} hay thuê`);
     if (parts.length === 0) return 'Có thể bạn quan tâm';
-    const text = parts.join(' · ');
-    return text.charAt(0).toUpperCase() + text.slice(1);
+    // Chỉ vế đầu viết hoa; các vế sau viết thường để đọc liền một câu
+    return parts.map((p, idx) => (idx === 0 ? p : p.charAt(0).toLowerCase() + p.slice(1))).join(' · ');
   }
 
   // Explains the pick by the most similar thing the user already interacted with
