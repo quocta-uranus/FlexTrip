@@ -26,6 +26,7 @@ import { SortSelect } from '@/components/search/sort-select';
 import { BottomSheet } from '@/components/ui/search-popup';
 import type { AiSearchResult } from '@/lib/api/ai-search';
 import { RecommendationRow } from '@/components/recommendations/recommendation-row';
+import { PersonalizationBanner } from '@/components/recommendations/personalization-banner';
 import { useForYouListings } from '@/hooks/useRecommendations';
 import { useAuthStore } from '@/store/auth.store';
 import type { SearchFilters } from '@/types/listing';
@@ -319,12 +320,15 @@ function SearchPageInner() {
       <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
         <div className="min-w-0">
           {isAuthenticated && !hasAnyFilter && !aiNeeds && (
-            <RecommendationRow
-              title="Dành cho bạn"
-              subtitle="Gợi ý từ danh sách yêu thích và đơn thuê của bạn"
-              items={forYou.data?.items}
-              isLoading={forYou.isLoading}
-            />
+            <>
+              <PersonalizationBanner profile={forYou.data?.profile} />
+              <RecommendationRow
+                title="Dành cho bạn"
+                subtitle="Dựa trên sở thích, hồ sơ, tìm kiếm và đơn thuê của bạn"
+                items={forYou.data?.items}
+                isLoading={forYou.isLoading}
+              />
+            </>
           )}
 
           {aiNeeds ? (

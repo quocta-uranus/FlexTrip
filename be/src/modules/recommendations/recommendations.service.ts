@@ -34,6 +34,7 @@ const SEARCH_WEIGHT = 0.2;
 const AFFINITY_WEIGHT = 0.55;
 const BUDGET_WEIGHT = 0.12;
 const SEGMENT_WEIGHT = 0.08;
+const DIVERSITY_PENALTY = 0.12;
 const SEGMENT_CACHE_MS = 10 * 60_000;
 const SEGMENT_HISTORY_DAYS = 365;
 const SEGMENT_HISTORY_LIMIT = 3000;
@@ -198,14 +199,32 @@ export class RecommendationsService implements OnApplicationBootstrap {
       });
       const score =
         quality + match.score * SEARCH_WEIGHT + aff.score * AFFINITY_WEIGHT + (fit ?? 0) * BUDGET_WEIGHT + peer * SEGMENT_WEIGHT;
-      return { c, id: c.id, score, aff, fit, peer, match, category: c.category };
+      return { c, id: c.id, score, aff, fit, peer, match, acts, category: c.category };
     });
 
     // Chưa có hành vi thì chỉ giữ thiết bị thật sự liên quan tới điều người dùng đã khai hoặc đã tìm
     const eligible = hasBehavior ? scored : scored.filter((x) => x.aff.score > 0 || x.match.score > 0);
     if (eligible.length === 0) return { ...(await this.popular(candidates, limit)), profile: summary };
 
-    const top = diversify(eligible, limit, (x) => x.category).map((x) => ({
+    // Hành vi hoặc lượt tìm kiếm gần đây không được lấn hết sở thích đã khai: mỗi sở thích khai báo (tối đa 3) có ít nhất một đại diện
+    const declaredTop = [...interests.entries()]
+      .filter(([, x]) => x.source === 'declared')
+      .sort((a, b) => b[1].weight - a[1].weight)
+      .slice(0, 3)
+      .map(([a]) => a);
+    const reserved: typeof eligible = [];
+    for (const a of declaredTop) {
+      const best = eligible
+        .filter((x) => !reserved.includes(x) && (x.acts.get(a) ?? 0) >= 0.6)
+        .sort((x, y) => y.score - x.score)[0];
+      if (best) reserved.push(best);
+    }
+    const reservedPerCategory = (cat: string) => reserved.filter((r) => r.category === cat).length;
+    const rest = eligible
+      .filter((x) => !reserved.includes(x))
+      .map((x) => ({ ...x, score: x.score - DIVERSITY_PENALTY * reservedPerCategory(x.category) }));
+    const chosen = [...reserved, ...diversify(rest, Math.max(0, limit - reserved.length), (x) => x.category, DIVERSITY_PENALTY)];
+    const top = chosen.sort((a, b) => b.score - a.score).map((x) => ({
       id: x.id,
       reason: this.personalReason(x, interests, persona, signalRows, signals, summary),
     }));
