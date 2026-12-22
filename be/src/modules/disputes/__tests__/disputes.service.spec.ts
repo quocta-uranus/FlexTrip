@@ -51,6 +51,17 @@ describe('DisputesService.open', () => {
     await expect(svc.open('prov', 'b1', dto(), ctx)).rejects.toMatchObject({ response: { code: 'OUTSIDE_CLAIM_WINDOW' } });
   });
 
+  it('đơn đang trong kỳ thuê (chưa hoàn thành): khiếu nại hư hỏng được', async () => {
+    const { svc, created } = build(completed({ status: BookingStatus.IN_PROGRESS, claimDeadlineAt: null }));
+    await svc.open('prov', 'b1', dto(), ctx);
+    expect(created).toHaveLength(1);
+  });
+
+  it('đơn chưa bàn giao (CONFIRMED) thì chưa khiếu nại hư hỏng được', async () => {
+    const { svc } = build(completed({ status: BookingStatus.CONFIRMED, claimDeadlineAt: null }));
+    await expect(svc.open('prov', 'b1', dto(), ctx)).rejects.toMatchObject({ response: { code: 'OUTSIDE_CLAIM_WINDOW' } });
+  });
+
   it('Traveler không được khiếu nại hư hỏng (chỉ Provider)', async () => {
     const { svc } = build(completed());
     await expect(svc.open('trav', 'b1', dto(), ctx)).rejects.toMatchObject({ response: { code: 'SCENARIO_NOT_ALLOWED' } });
