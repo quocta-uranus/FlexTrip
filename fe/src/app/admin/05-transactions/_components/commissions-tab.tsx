@@ -126,7 +126,7 @@ function CommissionDetailDialog({ row, onClose, onViewStaff }: { row: Commission
                 />
                 {(row.staffFixedFee > 0 || row.staffHighValueFee > 0) && (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    <p className="font-semibold">Phí kiểm định khách trả thêm, ngoài tiền thuê: {formatVnd(row.staffFixedFee + row.staffHighValueFee)}</p>
+                    <p className="font-semibold">Phí giao nhận & bảo hiểm khách trả thêm, ngoài tiền thuê: {formatVnd(row.staffFixedFee + row.staffHighValueFee)}</p>
                     <p className="mt-0.5">A cố định mỗi lượt: {formatVnd(row.staffFixedFee)} · C phụ phí đồ giá trị cao: {formatVnd(row.staffHighValueFee)}</p>
                     <p className="mt-0.5">Thu nhập Staff của đơn này (A + B + C): <strong>{formatVnd(row.staffFixedFee + row.staffFee + row.staffHighValueFee)}</strong></p>
                   </div>

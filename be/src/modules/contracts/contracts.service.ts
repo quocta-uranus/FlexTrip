@@ -22,7 +22,7 @@ import {
   throwProviderHandoverBlocked,
 } from '../booking/booking.constants';
 import { daysPast } from '../booking/overdue.util';
-import { decideHandoverMode, loadHandoverFacts } from '../booking/handover-mode.util';
+import { decideHandoverMode } from '../booking/handover-mode.util';
 import { computeInspectionFee } from '../payments/staff-earnings.util';
 import { addWorkingDays } from '../disputes/dispute-rules';
 import { DEPOSIT_RATE, rentalDaysBetween } from '../booking/booking-price.util';
@@ -465,9 +465,10 @@ export class ContractsService {
     const pay = contract.booking.payment;
     const needsBalance = !!pay && !pay.rentalPaidAt && Number(pay.rentalAmount) > 0;
     const balanceDueAt = needsBalance ? new Date(now.getTime() + BALANCE_DUE_MS) : null;
-    const handover = decideHandoverMode(
-      await loadHandoverFacts(this.prisma, { id: bookingId, ...contract.booking }),
-    );
+    const handover = decideHandoverMode({
+      deliveryMethod: contract.booking.deliveryMethod,
+      adminOverride: contract.booking.requireStaffOverride,
+    });
 
     // Phí kiểm định thu cùng lần trả nốt, nên chỉ tính khi khách chưa trả nốt
     const inspectionFee =

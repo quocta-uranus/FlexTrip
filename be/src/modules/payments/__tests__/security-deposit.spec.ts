@@ -147,13 +147,12 @@ function completedSetup(opts: { claimDeadlineAt?: Date | null; checkedOutAt?: Da
 }
 
 describe('PaymentsService.onBookingCompleted', () => {
-  it('delays settlement by the claim window (48h by default)', async () => {
+  it('settles at once by default (claim window 0h)', async () => {
     const t = completedSetup({});
     await t.service.onBookingCompleted('b1');
     expect(t.updates).toHaveLength(1);
     expect(t.added[0].opts.jobId).toBe('commission-split-b1');
-    expect(t.added[0].opts.delay).toBeGreaterThan(47.9 * 3_600_000);
-    expect(t.added[0].opts.delay).toBeLessThanOrEqual(48 * 3_600_000);
+    expect(t.added[0].opts.delay).toBe(0);
   });
 
   it('keeps an existing deadline instead of extending it', async () => {
