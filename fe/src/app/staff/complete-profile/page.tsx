@@ -6,6 +6,8 @@ import { AlertCircle, BadgeCheck, CalendarDays, HeartHandshake, MapPin, Phone, S
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useMe, useUpdateMe } from '@/hooks/useSession';
+import { useStaffProfile, useUpdateStaffSpecialties } from '@/hooks/use-staff-operations';
+import { LISTING_CATEGORIES } from '@/constants/categories';
 import type { ApiError, UserProfile } from '@/lib/api/client';
 import { isStaffProfileComplete } from '@/lib/staff-profile';
 
@@ -39,6 +41,10 @@ export default function CompleteStaffProfilePage() {
 function StaffProfileForm({ user }: { user: UserProfile }) {
   const router = useRouter();
   const updateMe = useUpdateMe();
+  const updateSpecialties = useUpdateStaffSpecialties();
+  const staffProfile = useStaffProfile();
+  const [specialties, setSpecialties] = useState<string[] | null>(null);
+  const currentSpecialties = specialties ?? staffProfile.data?.specialties ?? [];
   const isEditing = isStaffProfileComplete(user);
   const [form, setForm] = useState<FormState>(() => ({
     ...EMPTY_FORM,
@@ -68,6 +74,7 @@ function StaffProfileForm({ user }: { user: UserProfile }) {
       emergencyContact: form.emergencyContact.trim(),
       bio: form.bio.trim(),
     });
+    if (specialties) await updateSpecialties.mutateAsync(specialties);
     router.replace('/staff');
   }
 
@@ -136,9 +143,30 @@ function StaffProfileForm({ user }: { user: UserProfile }) {
               </div>
             </section>
 
+            <section>
+              <SectionTitle icon={<BadgeCheck />} title="Chuyên môn" description="Chọn các danh mục thiết bị bạn chuyên, có thể chọn nhiều. Admin dựa vào đây để gán đơn đúng người." />
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {LISTING_CATEGORIES.map((c) => {
+                  const checked = currentSpecialties.includes(c.value);
+                  return (
+                    <label key={c.value} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-sm font-semibold transition ${checked ? 'border-blue-500 bg-blue-50 text-slate-900' : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200'}`}>
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={checked}
+                        onChange={() => setSpecialties(checked ? currentSpecialties.filter((v) => v !== c.value) : [...currentSpecialties, c.value])}
+                      />
+                      <span aria-hidden>{c.emoji}</span>
+                      {c.label}
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+
             {errorMessage && <div role="alert" className="flex gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><AlertCircle className="mt-0.5 size-5 shrink-0" /><span>{errorMessage}</span></div>}
 
-            <Button type="submit" disabled={updateMe.isPending} className="h-12 w-full rounded-xl bg-blue-600 text-base font-bold text-white hover:bg-blue-700 sm:w-auto sm:px-8">
+            <Button type="submit" disabled={updateMe.isPending || updateSpecialties.isPending} className="h-12 w-full rounded-xl bg-blue-600 text-base font-bold text-white hover:bg-blue-700 sm:w-auto sm:px-8">
               {updateMe.isPending ? 'Đang lưu hồ sơ…' : isEditing ? 'Lưu thay đổi' : 'Hoàn tất và vào trang làm việc'}
             </Button>
           </div>

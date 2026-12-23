@@ -17,8 +17,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRequestPayout, useWallet, useWalletTransactions } from '@/hooks/usePayments';
-import { useMyBookings, useStaffMediations, useStaffTasks } from '@/hooks/use-staff-operations';
+import { useMyBookings, useStaffMediations, useStaffProfile, useStaffTasks } from '@/hooks/use-staff-operations';
 import type { StaffBooking, StaffMediation, StaffTask } from '@/types/staff';
+import { SpecialtyBadges } from '@/components/staff/specialty-badges';
 
 function localDate() {
   const now = new Date();
@@ -248,6 +249,7 @@ export default function StaffDashboard() {
   const allQuery       = useMyBookings({ limit: 1 });
   const completedQuery = useMyBookings({ status: 'COMPLETED', limit: 1 });
 
+  const profileQuery = useStaffProfile();
   const tasks = useMemo(() => tasksQuery.data?.tasks ?? [], [tasksQuery.data]);
   const stats = useMemo(() => ({
     total:         allQuery.data?.total ?? 0,
@@ -263,6 +265,11 @@ export default function StaffDashboard() {
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2a7bd9]">Staff Operations</p>
         <h1 className="mt-1 text-2xl font-bold text-[#0f1729]">Dashboard</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-[#5a6b85]">Chuyên môn:</span>
+          <SpecialtyBadges specialties={profileQuery.data?.specialties ?? []} />
+          <Link href="/staff/complete-profile" className="text-xs font-semibold text-[#2a7bd9] hover:underline">Cập nhật</Link>
+        </div>
       </div>
 
       {notice && (

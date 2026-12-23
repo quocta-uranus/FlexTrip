@@ -39,6 +39,28 @@ export class StaffOperationsService {
     private readonly payments: PaymentsService,
   ) {}
 
+  async myProfile(staffId: string) {
+    const p = await this.prisma.staffProfile.findUnique({
+      where: { userId: staffId },
+      select: { employeeCode: true, regions: true, specialties: true },
+    });
+    if (!p) throw new NotFoundException('Không tìm thấy hồ sơ nhân viên.');
+    return p;
+  }
+
+  async updateSpecialties(staffId: string, specialties: string[], ctx: RequestContext) {
+    const next = [...new Set(specialties)];
+    const before = await this.myProfile(staffId);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.staffProfile.update({ where: { userId: staffId }, data: { specialties: next } });
+      await this.audit.log(tx, ctx, {
+        action: 'STAFF_UPDATED', entityType: 'User', entityId: staffId,
+        before: { specialties: before.specialties }, after: { specialties: next },
+      });
+    });
+    return this.myProfile(staffId);
+  }
+
   // The checklist is stored inside the condition text so the record stays readable in contracts and disputes
   private conditionText(dto: ConfirmConditionDto): string {
     const note = dto.conditionNote?.trim();

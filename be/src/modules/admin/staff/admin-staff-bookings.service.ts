@@ -8,12 +8,13 @@ import { RequestContext } from '../../../common/request-context';
 import { bookingCode, bookingCodeTail } from '../../../common/booking-code.util';
 import { computeInspectionFee } from '../../payments/staff-earnings.util';
 import { AdminStaffService, OPEN_BOOKING_STATUSES } from './admin-staff.service';
+import { matchesSpecialty } from '../../staff/staff-specialties';
 import { AssignStaffDto, ListAssignableBookingsQueryDto } from './dto/admin-staff-rules.dto';
 
 const BOOKING_SELECT = {
   id: true, status: true, startDate: true, endDate: true, assignedStaffId: true, checkedInAt: true, createdAt: true, handoverMode: true, handoverReason: true, deliveryMethod: true,
   payment: { select: { rentalAmount: true, rentalPaidAt: true } },
-  listing: { select: { id: true, title: true, location: true, providerId: true } },
+  listing: { select: { id: true, title: true, location: true, category: true, providerId: true } },
   traveler: { select: { id: true, name: true } },
   assignedStaff: { select: { id: true, name: true, staffProfile: { select: { employeeCode: true } } } },
 } satisfies Prisma.BookingSelect;
@@ -165,10 +166,13 @@ export class AdminStaffBookingsService {
           isActive: true,
           staff: { status: UserStatus.ACTIVE, roles: { some: { role: Role.STAFF } }, staffProfile: { is: { isActive: true } } },
         },
+        include: { staff: { select: { staffProfile: { select: { specialties: true } } } } },
         orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
       });
       const location = normalizeVi(b.listing.location);
-      const rule = rules.find((r) => location.includes(normalizeVi(r.region)));
+      // Cùng khu vực thì ưu tiên nhân viên chuyên đúng danh mục của thiết bị
+      const inRegion = rules.filter((r) => location.includes(normalizeVi(r.region)));
+      const rule = inRegion.find((r) => matchesSpecialty(r.staff.staffProfile?.specialties ?? [], b.listing.category)) ?? inRegion[0];
       if (!rule)
         throw new UnprocessableEntityException({ code: 'NO_MATCHING_RULE', message: 'Không có rule phân công nào khớp với khu vực của booking.' });
       if (b.assignedStaffId === rule.staffId) return { booking: toItem(b), rule: { id: rule.id, name: rule.name } };

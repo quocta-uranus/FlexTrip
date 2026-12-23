@@ -1371,6 +1371,7 @@ model StaffProfile {
   employeeCode String   @unique
   phone        String?
   regions      String[] @default([])
+  specialties  String[] @default([])
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

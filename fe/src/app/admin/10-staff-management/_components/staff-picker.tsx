@@ -4,6 +4,7 @@ import { Select } from '@base-ui/react/select';
 import { Check, ChevronDown, User, UserMinus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AdminStaff } from '@/types/admin';
+import { matchesSpecialty, specialtyMeta } from '@/lib/staff-specialties';
 
 const NONE = '__none__';
 
@@ -30,13 +31,17 @@ interface StaffPickerProps {
   /** Staff currently on the booking. Kept apart from `staff` because a deactivated person can still be assigned. */
   current: { id: string; name: string; employeeCode: string | null } | null;
   staff: AdminStaff[];
+  /** Danh mục thiết bị của đơn: nhân viên chuyên đúng danh mục này được xếp lên đầu và đánh dấu. */
+  listingCategory?: string;
   disabled?: boolean;
   onChange: (staffId: string | null) => void;
 }
 
 // A native <select> cannot show who is who, so the admin gets a list with initials, code, region and workload.
-export function StaffPicker({ current, staff, disabled, onChange }: StaffPickerProps) {
+export function StaffPicker({ current, staff, listingCategory, disabled, onChange }: StaffPickerProps) {
   const unassigned = !current;
+  const matched = (s: AdminStaff) => !!listingCategory && matchesSpecialty(s.specialties, listingCategory);
+  const ordered = [...staff].sort((a, b) => Number(matched(b)) - Number(matched(a)));
   return (
     <Select.Root
       value={current?.id ?? NONE}
@@ -74,7 +79,7 @@ export function StaffPicker({ current, staff, disabled, onChange }: StaffPickerP
             <p className="px-2.5 pb-1 pt-1.5 text-[10px] font-bold uppercase tracking-widest text-[#8694ad]">Chọn nhân viên</p>
             <Select.List className="max-h-64 overflow-y-auto">
               {staff.length === 0 && <p className="px-3 py-4 text-center text-xs text-[#8694ad]">Chưa có nhân viên đang hoạt động.</p>}
-              {staff.map((s) => (
+              {ordered.map((s) => (
                 <Select.Item
                   key={s.id}
                   value={s.id}
@@ -88,6 +93,16 @@ export function StaffPicker({ current, staff, disabled, onChange }: StaffPickerP
                       {s.regions.length > 0 && ` · ${s.regions.join(', ')}`}
                       {` · ${s.openAssignments} đơn đang phụ trách`}
                     </span>
+                    <span className="block truncate text-[11px] text-[#5a6b85]">
+                      {s.specialties.length > 0
+                        ? `Chuyên: ${s.specialties.map((v) => specialtyMeta(v)?.label ?? v).join(', ')}`
+                        : 'Chưa chọn chuyên môn'}
+                    </span>
+                    {matched(s) && (
+                      <span className="mt-0.5 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        Đúng chuyên môn
+                      </span>
+                    )}
                   </span>
                   <Select.ItemIndicator>
                     <Check className="h-4 w-4 text-[#2a7bd9]" />

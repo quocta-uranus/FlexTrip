@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useStaffList, useUpdateStaff } from '@/hooks/admin/use-admin-staff';
 import { formatDateTime } from '@/lib/format';
+import { SpecialtyBadges } from '@/components/staff/specialty-badges';
 import type { AdminStaff } from '@/types/admin';
 import { StaffFormDialog } from './staff-form-dialog';
 import { StaffStatusDialog } from './staff-status-dialog';
@@ -88,6 +89,12 @@ function StaffCard({
           {staff.regions.length === 0 && (
             <span className="text-xs text-[#8694ad]">Chưa có khu vực</span>
           )}
+        </div>
+
+        {/* Specialties */}
+        <div className="mt-3">
+          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-[#8694ad]">Chuyên môn</p>
+          <SpecialtyBadges specialties={staff.specialties} />
         </div>
 
         {/* Stats */}
