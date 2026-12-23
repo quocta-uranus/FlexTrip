@@ -190,6 +190,7 @@ export function BookingsTab() {
                   <StaffPicker
                     current={b.assignedStaff}
                     staff={staffList}
+                    listingCategory={b.listing.category}
                     disabled={assign.isPending}
                     onChange={(staffId) => requestAssign(b, staffId)}
                   />

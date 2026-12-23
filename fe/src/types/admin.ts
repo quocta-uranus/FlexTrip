@@ -441,6 +441,7 @@ export interface AdminStaff {
   phone: string | null;
   employeeCode: string;
   regions: string[];
+  specialties: string[];
   isActive: boolean;
   userStatus: UserStatus;
   openAssignments: number;
@@ -468,7 +469,7 @@ export interface AssignableBooking {
   createdAt: string;
   startDate: string;
   endDate: string;
-  listing: { id: string; title: string; location: string };
+  listing: { id: string; title: string; location: string; category: string };
   traveler: Ref;
   assignedStaff: (Ref & { employeeCode: string | null }) | null;
 }

@@ -15,7 +15,7 @@ const INVITE_TTL_MS = 48 * 3600_000;
 
 const STAFF_SELECT = {
   id: true, name: true, email: true, status: true,
-  staffProfile: { select: { employeeCode: true, phone: true, regions: true, isActive: true } },
+  staffProfile: { select: { employeeCode: true, phone: true, regions: true, specialties: true, isActive: true } },
   providerSetupToken: { select: { usedAt: true } },
   authSessions: { orderBy: { lastUsedAt: 'desc' }, take: 1, select: { lastUsedAt: true } },
 } satisfies Prisma.UserSelect;
@@ -57,7 +57,7 @@ export class AdminStaffService {
   private toItem(u: StaffRow, c: { openAssignments: number; completedAssignments: number }) {
     const p = u.staffProfile!;
     return {
-      id: u.id, name: u.name, email: u.email, phone: p.phone, employeeCode: p.employeeCode, regions: p.regions,
+      id: u.id, name: u.name, email: u.email, phone: p.phone, employeeCode: p.employeeCode, regions: p.regions, specialties: p.specialties,
       isActive: p.isActive, userStatus: u.status, ...c,
       lastActiveAt: u.authSessions[0]?.lastUsedAt ?? null,
       passwordSet: !u.providerSetupToken || Boolean(u.providerSetupToken.usedAt),
@@ -114,11 +114,11 @@ export class AdminStaffService {
       });
       const employeeCode = `STF-${user.id.toUpperCase()}`;
       await tx.staffProfile.create({
-        data: { userId: user.id, employeeCode, phone: dto.phone, regions: dto.regions },
+        data: { userId: user.id, employeeCode, phone: dto.phone, regions: dto.regions, specialties: dto.specialties ?? [] },
       });
       await this.audit.log(tx, ctx, {
         action: 'STAFF_CREATED', entityType: 'User', entityId: user.id,
-        after: { email: dto.email, name: dto.name, employeeCode, regions: dto.regions },
+        after: { email: dto.email, name: dto.name, employeeCode, regions: dto.regions, specialties: dto.specialties ?? [] },
       });
       return user.id;
     });

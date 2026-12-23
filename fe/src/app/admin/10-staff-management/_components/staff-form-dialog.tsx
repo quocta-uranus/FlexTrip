@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCreateStaff, useUpdateStaff } from '@/hooks/admin/use-admin-staff';
 import { STAFF_REGIONS, staffSchema, type StaffInput } from '@/lib/validators/admin.schema';
+import { LISTING_CATEGORIES } from '@/constants/categories';
 import type { ApiError } from '@/lib/api/client';
 import type { AdminStaff } from '@/types/admin';
 
@@ -46,7 +47,7 @@ export function StaffFormDialog({ open, onOpenChange, staff, onSuccess, onError 
 
   const form = useForm<StaffInput>({
     resolver: zodResolver(staffSchema(editing)),
-    defaultValues: { name: '', email: '', phone: '', password: '', regions: [] },
+    defaultValues: { name: '', email: '', phone: '', password: '', regions: [], specialties: [] },
   });
 
   useEffect(() => {
@@ -59,9 +60,11 @@ export function StaffFormDialog({ open, onOpenChange, staff, onSuccess, onError 
         password: '',
         regions: staff.regions.filter((region): region is StaffInput['regions'][number] =>
           STAFF_REGIONS.includes(region as StaffInput['regions'][number])),
+        specialties: staff.specialties.filter((s): s is StaffInput['specialties'][number] =>
+          LISTING_CATEGORIES.some((c) => c.value === s)),
       });
     } else {
-      form.reset({ name: '', email: '', phone: '', password: '', regions: [] });
+      form.reset({ name: '', email: '', phone: '', password: '', regions: [], specialties: [] });
     }
   }, [open, staff, form]);
 
@@ -73,6 +76,7 @@ export function StaffFormDialog({ open, onOpenChange, staff, onSuccess, onError 
           name: values.name,
           phone: values.phone || undefined,
           regions: values.regions,
+          specialties: values.specialties,
         },
         {
           onSuccess: () => {
@@ -95,6 +99,7 @@ export function StaffFormDialog({ open, onOpenChange, staff, onSuccess, onError 
         phone: values.phone || undefined,
         password: values.password,
         regions: values.regions,
+        specialties: values.specialties,
       },
       {
         onSuccess: () => {
@@ -272,6 +277,30 @@ export function StaffFormDialog({ open, onOpenChange, staff, onSuccess, onError 
                 ))}
               </div>
               {form.formState.errors.regions && <p className="mt-2 text-xs font-medium text-red-600">{form.formState.errors.regions.message}</p>}
+            </section>
+
+            <section>
+              <div className="mb-4 flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                  <ShieldCheck className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0f1729]">Chuyên môn</h3>
+                  <p className="text-xs text-[#8694ad]">Danh mục thiết bị nhân viên chuyên về, chọn được nhiều. Admin dựa vào đây để gán đúng người.</p>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {LISTING_CATEGORIES.map((c) => (
+                  <label key={c.value} className="group relative cursor-pointer">
+                    <input type="checkbox" value={c.value} {...form.register('specialties')} className="peer sr-only" />
+                    <span className="flex min-h-14 items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-[#5a6b85] transition-all group-hover:border-blue-200 group-hover:bg-blue-50/40 peer-checked:border-[#2a7bd9] peer-checked:bg-blue-50 peer-checked:text-[#0f1729] peer-focus-visible:ring-2 peer-focus-visible:ring-[#2a7bd9]/30">
+                      <span aria-hidden>{c.emoji}</span>
+                      {c.label}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {form.formState.errors.specialties && <p className="mt-2 text-xs font-medium text-red-600">{form.formState.errors.specialties.message}</p>}
             </section>
           </div>
 
