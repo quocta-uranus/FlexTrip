@@ -510,6 +510,13 @@ export const listingApi = {
   depositEstimate: (id: string, quantity = 1) =>
     api.get(`/listings/${id}/deposit-estimate?quantity=${quantity}`) as Promise<{ securityDeposit: number }>,
 
+  deliveryFeeEstimate: (id: string, rental: number) =>
+    api.get(`/listings/${id}/delivery-fee-estimate?rental=${Math.round(rental)}`) as Promise<{
+      delivery: number;
+      insurance: number;
+      total: number;
+    }>,
+
   valueTiers: () => api.get('/listings/value-tiers') as Promise<{ mid: number; high: number }>,
 
   get: (id: string) => api.get(`/listings/${id}`) as Promise<Listing>,

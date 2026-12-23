@@ -470,7 +470,7 @@ function BookingDetailContent() {
               </div>
               {deposit > 0 && (
                 <div className="flex items-baseline justify-between gap-3">
-                  <span style={{ color: '#5a6b85' }}>Trả trước (30% tiền thuê)</span>
+                  <span style={{ color: '#5a6b85' }}>Trả trước</span>
                   <span className="shrink-0 whitespace-nowrap text-right" style={{ color: '#0f1729' }}>{deposit.toLocaleString('vi-VN')} VND</span>
                 </div>
               )}

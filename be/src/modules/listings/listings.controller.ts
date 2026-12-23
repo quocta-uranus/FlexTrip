@@ -99,6 +99,13 @@ export class ListingsController {
     return this.svc.depositEstimate(id, Math.max(1, Math.floor(Number(quantity) || 1)));
   }
 
+  @Get(':id/delivery-fee-estimate')
+  @ApiOperation({ summary: 'Public: phí giao nhận & bảo hiểm dự kiến khi giao tận nơi' })
+  @ApiQuery({ name: 'rental', required: false, type: Number })
+  deliveryFeeEstimate(@Param('id') id: string, @Query('rental') rental?: string) {
+    return this.svc.deliveryFeeEstimate(id, Math.max(0, Math.round(Number(rental) || 0)));
+  }
+
   @Get(':id')
   @UseGuards(ListingReadGuard)
   @ApiOperation({ summary: 'Public: single listing detail' })
