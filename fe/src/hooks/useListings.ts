@@ -25,6 +25,15 @@ export function useDepositEstimate(listingId: string, quantity: number) {
   });
 }
 
+export function useDeliveryFeeEstimate(listingId: string, rental: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['listing-delivery-fee-estimate', listingId, Math.round(rental)],
+    queryFn: () => listingApi.deliveryFeeEstimate(listingId, rental),
+    enabled: enabled && !!listingId,
+    staleTime: 60_000,
+  });
+}
+
 export function useMyListings(params?: { page?: number; limit?: number }) {
   return useQuery({
     queryKey: ['my-listings', params],
