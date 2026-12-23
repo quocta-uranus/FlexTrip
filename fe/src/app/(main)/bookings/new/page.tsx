@@ -345,7 +345,7 @@ function BookingCheckoutForm() {
                 {depositRate > 0 && (
                   <div className="mt-3 border-t pt-3" style={{ borderColor: '#DCEFFB' }}>
                     <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
-                      <span style={{ color: '#1e5aa8' }}>Trả trước ({(depositRate * 100).toFixed(0)}% tiền thuê)</span>
+                      <span style={{ color: '#1e5aa8' }}>Trả trước</span>
                       <span className="shrink-0 whitespace-nowrap font-semibold" style={{ color: '#2a7bd9' }}>{deposit.toLocaleString('vi-VN')}{cur}</span>
                     </div>
                     <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
@@ -354,14 +354,10 @@ function BookingCheckoutForm() {
                     </div>
                     {securityDeposit > 0 && (
                       <div className="flex items-baseline justify-between gap-3 py-1 text-sm">
-                        <span style={{ color: '#5a6b85' }}>Cọc bảo đảm (trả sau)</span>
+                        <span style={{ color: '#5a6b85' }}>Cọc bảo đảm</span>
                         <span className="shrink-0 whitespace-nowrap" style={{ color: '#0f1729' }}>{securityDeposit.toLocaleString('vi-VN')}{cur}</span>
                       </div>
                     )}
-                    <p className="mt-2 text-[11px] leading-relaxed" style={{ color: '#8694ad' }}>
-                      Phần trả sau và cọc bảo đảm thanh toán khi chủ thiết bị duyệt đơn, trong vòng 24 giờ.
-                      Cọc bảo đảm được hoàn vào ví sau 48 giờ kể từ khi trả đồ nếu không có khiếu nại.
-                    </p>
                   </div>
                 )}
 

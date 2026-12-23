@@ -9,6 +9,18 @@ function useInvalidateStaff() {
   return () => queryClient.invalidateQueries({ queryKey: KEY });
 }
 
+export function useStaffProfile() {
+  return useQuery({ queryKey: [...KEY, 'profile'], queryFn: () => staffApi.profile() });
+}
+
+export function useUpdateStaffSpecialties() {
+  const invalidate = useInvalidateStaff();
+  return useMutation({
+    mutationFn: (specialties: string[]) => staffApi.updateSpecialties(specialties),
+    onSuccess: invalidate,
+  });
+}
+
 export function useStaffTasks(date: string) {
   return useQuery({ queryKey: [...KEY, 'tasks', date], queryFn: () => staffApi.tasks(date) });
 }

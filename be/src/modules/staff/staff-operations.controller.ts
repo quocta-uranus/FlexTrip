@@ -12,7 +12,7 @@ import { requestContext } from '../../common/request-context';
 import { AccessTokenGuard, AuthenticatedRequest } from '../auth/guards/access-token.guard';
 import {
   ConfirmConditionDto, CreateMediationDto, EscalateMediationDto,
-  ListMediationsQueryDto, ListMyBookingsQueryDto, ListStaffTasksQueryDto, ResolveMediationDto,
+  ListMediationsQueryDto, ListMyBookingsQueryDto, ListStaffTasksQueryDto, ResolveMediationDto, UpdateStaffSpecialtiesDto,
 } from './dto/staff-operations.dto';
 import { StaffOperationsService } from './staff-operations.service';
 
@@ -23,6 +23,18 @@ import { StaffOperationsService } from './staff-operations.service';
 @Controller('staff')
 export class StaffOperationsController {
   constructor(private readonly svc: StaffOperationsService) {}
+
+  @Get('profile')
+  @ApiOperation({ summary: 'Hồ sơ vận hành của nhân viên: mã, khu vực, chuyên môn' })
+  profile(@Req() req: AuthenticatedRequest) {
+    return this.svc.myProfile(req.authUserId);
+  }
+
+  @Patch('profile/specialties')
+  @ApiOperation({ summary: 'Nhân viên tự chọn danh mục chuyên môn' })
+  updateSpecialties(@Body() dto: UpdateStaffSpecialtiesDto, @Req() req: AuthenticatedRequest) {
+    return this.svc.updateSpecialties(req.authUserId, dto.specialties, requestContext(req));
+  }
 
   @Get('tasks')
   @ApiOperation({ summary: 'STAFF-06: Lịch giao/nhận được phân công' })

@@ -335,7 +335,7 @@ export const CONFIG_REGISTRY = [
     min: 0,
     max: 500000,
     step: 1000,
-    default: 40000,
+    default: 30000,
     integer: true,
   },
   {

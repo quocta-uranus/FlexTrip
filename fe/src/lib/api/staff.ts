@@ -6,7 +6,16 @@ export interface InspectionItem {
   ok: boolean;
 }
 
+export interface StaffOwnProfile {
+  employeeCode: string;
+  regions: string[];
+  specialties: string[];
+}
+
 export const staffApi = {
+  profile: () => api.get('/staff/profile') as Promise<StaffOwnProfile>,
+  updateSpecialties: (specialties: string[]) =>
+    api.patch('/staff/profile/specialties', { specialties }) as Promise<StaffOwnProfile>,
   tasks: (date: string) => api.get(`/staff/tasks${toQuery({ date })}`) as Promise<StaffTaskSchedule>,
   myBookings: (params: { status?: string; overdue?: 'true'; sort?: 'newest'; page?: number; limit?: number }) =>
     api.get(`/staff/bookings${toQuery(params)}`) as Promise<StaffBookingPage>,

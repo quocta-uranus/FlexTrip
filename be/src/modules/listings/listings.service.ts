@@ -9,6 +9,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import {
+  DeliveryMethod,
   Prisma,
   ListingStatus,
   ListingFlagStatus,
@@ -23,6 +24,7 @@ import { buildSupportedCitySuggestions } from './location-suggestions';
 import { locationSearchTerm } from '../../common/supported-cities';
 import { loadTierThresholds, valueTierOf } from './value-tier.util';
 import { computeSecurityDeposit } from '../booking/security-deposit.util';
+import { computeInspectionFee } from '../payments/staff-earnings.util';
 import {
   CreateListingDto,
   UpdateListingDto,
@@ -142,6 +144,17 @@ export class ListingsService {
       quantity,
     });
     return { securityDeposit };
+  }
+
+  // Báo trước phí giao nhận & bảo hiểm (A + C) khi khách chọn giao tận nơi; số chốt khi Provider ký có thể lệch nếu Admin đổi cấu hình trong lúc chờ.
+  async deliveryFeeEstimate(id: string, rental: number) {
+    const listing = await this.prisma.listing.findUnique({
+      where: { id, status: ListingStatus.ACTIVE },
+      select: { id: true },
+    });
+    if (!listing) throw new NotFoundException('Không tìm thấy tin đăng.');
+    const e = await computeInspectionFee(this.prisma, { listingId: id, deliveryMethod: DeliveryMethod.DELIVERY, rental });
+    return { delivery: e.fixed, insurance: e.highValue, total: e.inspectionFee };
   }
 
   valueTiers() {

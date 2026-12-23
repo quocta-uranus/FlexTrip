@@ -36,6 +36,7 @@ export const recordPayoutSchema = z.object({
 export type RecordPayoutInput = z.infer<typeof recordPayoutSchema>;
 
 export const STAFF_REGIONS = ['Hà Nội', 'Đà Nẵng', 'Hồ Chí Minh'] as const;
+const STAFF_SPECIALTY_VALUES = ['CAMERA_GEAR', 'CAMPING', 'TREKKING', 'BEACH', 'TRAVEL_ESSENTIALS', 'FAMILY'] as const;
 
 const staffFieldsSchema = z.object({
   name: z.string().trim().min(2, 'Tên tối thiểu 2 ký tự').max(100),
@@ -43,6 +44,7 @@ const staffFieldsSchema = z.object({
   phone: z.string().regex(/^[0-9+\s-]{8,20}$/, 'Số điện thoại không hợp lệ').optional().or(z.literal('')),
   password: z.string().refine((value) => new TextEncoder().encode(value).length <= 72, 'Mật khẩu tối đa 72 byte'),
   regions: z.array(z.enum(STAFF_REGIONS)).min(1, 'Chọn ít nhất 1 khu vực'),
+  specialties: z.array(z.enum(STAFF_SPECIALTY_VALUES)).min(1, 'Chọn ít nhất 1 chuyên môn'),
 });
 export const staffSchema = (editing: boolean) => staffFieldsSchema.superRefine((data, ctx) => {
   if (!editing && data.password.length < 8) {

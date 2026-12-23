@@ -6,6 +6,13 @@ import {
   IsString, IsUrl, Length, MaxLength, Min, ValidateNested,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
+import { STAFF_SPECIALTIES } from '../staff-specialties';
+
+export class UpdateStaffSpecialtiesDto {
+  @ApiProperty({ enum: STAFF_SPECIALTIES, isArray: true, example: ['CAMERA_GEAR', 'BEACH'] })
+  @IsArray() @ArrayMaxSize(STAFF_SPECIALTIES.length) @IsIn(STAFF_SPECIALTIES, { each: true })
+  specialties!: string[];
+}
 
 export class ListStaffTasksQueryDto {
   @ApiPropertyOptional({ example: '2026-09-29' })

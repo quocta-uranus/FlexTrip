@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Check, Clock, Info, Loader2, Minus, Plus, ShoppingBag, Store, Truck } from 'lucide-react';
 import { availabilityApi } from '@/lib/api/client';
 import { useAddToCart } from '@/hooks/useCart';
-import { useDepositEstimate } from '@/hooks/useListings';
+import { useDeliveryFeeEstimate, useDepositEstimate } from '@/hooks/useListings';
 import type { Listing } from '@/types/listing';
 import { useAuthStore } from '@/store/auth.store';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
@@ -67,6 +67,11 @@ export function BookingWidget({ listing }: Props) {
   const { data: depositEstimate } = useDepositEstimate(listing.id, quantity);
   const securityDeposit = depositEstimate?.securityDeposit ?? 0;
   const deposit = subtotal * depositRate;
+  const addressFilled = deliveryMethod === 'DELIVERY' && deliveryAddress.trim().length > 0;
+  const { data: deliveryFee, isFetching: deliveryFeeLoading } = useDeliveryFeeEstimate(
+    listing.id, subtotal, addressFilled && rentalDays > 0,
+  );
+  const shippingFee = addressFilled ? (deliveryFee?.total ?? 0) : 0;
 
   // Same check the server runs when the order is created, so what is promised here is what the order will accept.
   const check = useQuery({
@@ -270,7 +275,7 @@ export function BookingWidget({ listing }: Props) {
               onChange={(e) => setDeliveryAddress(e.target.value)}
               className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-ink outline-none transition-colors placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
             />
-            <p className="mt-1.5 text-xs text-slate-500">Nhân viên FlexTrip sẽ giao, kiểm tra và nhận lại thiết bị. Phí giao nhận (kèm bảo hiểm rủi ro với thiết bị giá trị cao) được chốt khi chủ thiết bị xác nhận đơn.</p>
+            <p className="mt-1.5 text-xs text-slate-500">Nhân viên FlexTrip sẽ giao, kiểm tra và nhận lại thiết bị. Sau khi nhập địa chỉ, phí giao nhận (kèm bảo hiểm rủi ro với thiết bị giá trị cao) sẽ hiện ở phần giá bên dưới.</p>
           </div>
         )}
       </div>
@@ -289,21 +294,40 @@ export function BookingWidget({ listing }: Props) {
               {formatMoney(subtotal)} {listing.currency ?? 'VND'}
             </span>
           </div>
+          {addressFilled && (
+            <div className="space-y-1 border-t border-sky-100 pt-2">
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-600">Phí giao nhận (2 lượt)</span>
+                <span className="font-medium text-ink">
+                  {deliveryFee ? formatMoney(deliveryFee.delivery) : deliveryFeeLoading ? '…' : '—'}
+                </span>
+              </div>
+              {!!deliveryFee?.insurance && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-600">Bảo hiểm rủi ro thiết bị giá trị cao</span>
+                  <span className="font-medium text-ink">{formatMoney(deliveryFee.insurance)}</span>
+                </div>
+              )}
+              <p className="text-xs text-slate-500">
+                Trả cùng lúc với phần tiền thuê còn lại, sau khi chủ thiết bị duyệt đơn.
+              </p>
+            </div>
+          )}
           {depositRate > 0 && (
             <div className="rounded-xl bg-brand/10 px-3 py-2.5">
               <div className="flex items-baseline justify-between gap-3">
-                <span className="text-xs text-brand-blue">Thanh toán ngay (cọc {Math.round(depositRate * 100)}%)</span>
+                <span className="text-xs text-brand-blue">Trả trước</span>
                 <span className="text-base font-bold text-brand-blue">{formatMoney(deposit)}</span>
               </div>
               <div className="mt-1 flex justify-between gap-3 text-xs text-slate-500">
-                <span>Còn lại, trả sau khi chủ duyệt đơn</span>
-                <span>{formatMoney(subtotal - deposit)}</span>
+                <span>Trả sau</span>
+                <span>{formatMoney(subtotal - deposit + shippingFee)}</span>
               </div>
             </div>
           )}
           {securityDeposit > 0 && (
             <div className="flex justify-between gap-3 px-1 text-xs text-slate-500">
-              <span>Cọc bảo đảm (hoàn lại sau khi trả đồ)</span>
+              <span>Cọc bảo đảm</span>
               <span className="font-medium text-ink">{formatMoney(securityDeposit)}</span>
             </div>
           )}

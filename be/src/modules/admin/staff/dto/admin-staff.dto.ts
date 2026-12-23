@@ -5,6 +5,7 @@ import {
   MinLength, ValidateBy,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../../../common/dto/pagination.dto';
+import { STAFF_SPECIALTIES } from '../../../staff/staff-specialties';
 
 export const STAFF_REGIONS = ['Hà Nội', 'Đà Nẵng', 'Hồ Chí Minh'] as const;
 
@@ -32,6 +33,10 @@ export class CreateStaffDto {
   @ApiProperty({ enum: STAFF_REGIONS, isArray: true, example: ['Hà Nội'] })
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(3) @IsString({ each: true }) @IsIn(STAFF_REGIONS, { each: true })
   regions!: string[];
+
+  @ApiPropertyOptional({ enum: STAFF_SPECIALTIES, isArray: true, example: ['CAMERA_GEAR'], description: 'Danh mục thiết bị nhân viên chuyên về; có thể nhiều danh mục' })
+  @IsOptional() @IsArray() @ArrayMaxSize(STAFF_SPECIALTIES.length) @IsIn(STAFF_SPECIALTIES, { each: true })
+  specialties?: string[];
 }
 
 export class UpdateStaffDto extends PartialType(OmitType(CreateStaffDto, ['email', 'password'] as const)) {
