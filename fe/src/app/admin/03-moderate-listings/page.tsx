@@ -31,6 +31,15 @@ const categoryEmoji: Record<string, string> = CATEGORY_ICONS as Record<string, s
 
 const TABS: ListingTab[] = ["PENDING_HIGH_VALUE", "FLAGGED", "ACTIVE", "SUSPENDED", "REMOVED", "ALL"];
 
+const TAB_LABEL: Record<ListingTab, string> = {
+  PENDING_HIGH_VALUE: "Chờ duyệt giá trị cao",
+  FLAGGED: "Bị gắn cờ",
+  ACTIVE: "Đang hiển thị",
+  SUSPENDED: "Đã tạm khoá",
+  REMOVED: "Đã gỡ",
+  ALL: "Tất cả",
+};
+
 const ACTION_LABEL: Record<ModerateAction, string> = {
   KEEP: "giữ tin",
   HIDE: "ẩn tin",
@@ -114,17 +123,17 @@ export default function ModerateListingsPage() {
           <div className="mb-1 flex items-center gap-3">
             <LiveDot label="ĐANG KIỂM DUYỆT" tone="red" />
           </div>
-          <h1 className="text-3xl font-bold" style={{ color: "#0f1729" }}>Moderate Listings</h1>
+          <h1 className="text-3xl font-bold" style={{ color: "#0f1729" }}>Kiểm duyệt tin đăng</h1>
           <p className="mt-1 text-sm" style={{ color: "#5a6b85" }}>Duyệt hoặc gỡ bỏ tin đăng bị gắn cờ vi phạm chính sách</p>
         </div>
       </div>
 
       <div className="mb-8 grid gap-4 sm:grid-cols-4">
         {[
-          { label: "Flagged Listings", value: stats?.flagged ?? "—", color: "#dc2626", bg: "rgba(239,68,68,0.1)" },
+          { label: "Tin bị gắn cờ", value: stats?.flagged ?? "—", color: "#dc2626", bg: "rgba(239,68,68,0.1)" },
           { label: "Đã tạm khoá", value: stats?.suspended ?? "—", color: "#ca8a04", bg: "rgba(234,179,8,0.1)" },
-          { label: "Removed This Week", value: stats?.removedThisWeek ?? "—", color: "#6b7280", bg: "rgba(107,114,128,0.1)" },
-          { label: "Avg Resolution", value: `${stats?.avgResolutionHours ?? "—"}h`, color: "#2a7bd9", bg: "rgba(42,123,217,0.1)" },
+          { label: "Đã gỡ tuần này", value: stats?.removedThisWeek ?? "—", color: "#6b7280", bg: "rgba(107,114,128,0.1)" },
+          { label: "Thời gian xử lý trung bình", value: stats?.avgResolutionHours == null ? "—" : `${stats.avgResolutionHours} giờ`, color: "#2a7bd9", bg: "rgba(42,123,217,0.1)" },
         ].map((stat) => (
           <Reveal key={stat.label}>
             <div className="rounded-2xl border bg-white p-4" style={{ borderColor: "#e2e8f3" }}>
@@ -164,7 +173,7 @@ export default function ModerateListingsPage() {
             className={`px-4 py-3 text-sm font-semibold transition-all ${tab === t ? "border-b-2 text-[#2a7bd9]" : "text-[#5a6b85] hover:text-[#0f1729]"}`}
             style={{ borderColor: tab === t ? "#2a7bd9" : "transparent" }}
           >
-            {t === "PENDING_HIGH_VALUE" ? "Chờ duyệt giá trị cao" : t.charAt(0) + t.slice(1).toLowerCase()}
+            {TAB_LABEL[t]}
             {t === "PENDING_HIGH_VALUE" && (stats?.pendingHighValue ?? 0) > 0 && (
               <span className="ml-2 rounded-full px-2 py-0.5 text-xs" style={{ background: "rgba(245,158,11,0.2)", color: "#b45309" }}>
                 {stats?.pendingHighValue}
@@ -214,9 +223,6 @@ export default function ModerateListingsPage() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg font-bold" style={{ color: "#0f1729" }}>{listing.title}</h3>
-                        <span className="rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: "rgba(42,123,217,0.1)", color: "#2a7bd9" }}>
-                          {listing.id}
-                        </span>
                         <span
                           className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold"
                           style={{ color: st.color, background: st.bg }}
@@ -241,32 +247,37 @@ export default function ModerateListingsPage() {
                             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-500 text-xs font-bold text-white">
                               {listing.openFlagsCount}
                             </span>
-                            <span className="text-sm font-semibold text-red-700">Flag Reason:</span>
+                            <span className="text-sm font-semibold text-red-700">Lý do gắn cờ:</span>
                           </div>
                           <p className="text-sm text-red-600">{listing.latestFlag.reason}</p>
-                          <p className="mt-1 text-xs text-red-400">Reported: {formatDate(listing.latestFlag.createdAt)}</p>
+                          <p className="mt-1 text-xs text-red-400">Báo cáo ngày {formatDate(listing.latestFlag.createdAt)}</p>
                         </div>
                       )}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setOpenFlagsFor(listing.id)}
-                      className="rounded-full border px-4 py-2 text-sm font-semibold transition-all hover:bg-[#f1f5fa]"
-                      style={{ borderColor: "#e2e8f3", color: "#5a6b85" }}
-                    >
-                      Xem báo cáo
-                    </button>
-                    <a
-                      href={`/listings/${listing.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-full border px-4 py-2 text-sm font-semibold transition-all hover:bg-[#f1f5fa]"
-                      style={{ borderColor: "#e2e8f3", color: "#5a6b85" }}
-                    >
-                      Xem tin
-                    </a>
+                    {listing.openFlagsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setOpenFlagsFor(listing.id)}
+                        className="rounded-full border px-4 py-2 text-sm font-semibold transition-all hover:bg-[#f1f5fa]"
+                        style={{ borderColor: "#e2e8f3", color: "#5a6b85" }}
+                      >
+                        Xem báo cáo
+                      </button>
+                    )}
+                    {/* Trang công khai chỉ mở được khi tin đang hiển thị; tin nháp hay đã khoá trả về 404 */}
+                    {listing.status === "ACTIVE" && (
+                      <a
+                        href={`/listings/${listing.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-full border px-4 py-2 text-sm font-semibold transition-all hover:bg-[#f1f5fa]"
+                        style={{ borderColor: "#e2e8f3", color: "#5a6b85" }}
+                      >
+                        Xem tin
+                      </a>
+                    )}
                     {actionButtons(listing).map((btn) => (
                       <button
                         key={btn.action}
@@ -347,6 +358,7 @@ function HighValueReview({ listing }: { listing: AdminListing }) {
   const review = useReviewHighValue();
   const toast = useAdminToast();
   const [note, setNote] = useState("");
+  const [viewDocs, setViewDocs] = useState(false);
   const approved = !!listing.highValueApprovedAt;
   const submitted = listing.conditionCommitmentUrls.length > 0 && !!listing.conditionVerifiedBy;
 
@@ -371,13 +383,25 @@ function HighValueReview({ listing }: { listing: AdminListing }) {
       {submitted && (
         <>
           <p className="mt-1 text-amber-700">Bên xác nhận: {listing.conditionVerifiedBy}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {listing.conditionCommitmentUrls.map((u, i) => (
-              <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#2a7bd9] underline">
-                Hồ sơ {i + 1}
-              </a>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => setViewDocs(true)}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#2a7bd9] transition hover:bg-amber-100"
+          >
+            Xem hồ sơ cam kết ({listing.conditionCommitmentUrls.length} ảnh)
+          </button>
+          <Dialog open={viewDocs} onOpenChange={setViewDocs}>
+            <DialogContent className="sm:max-w-3xl">
+              <DialogHeader>
+                <DialogTitle>Hồ sơ cam kết · {listing.title}</DialogTitle>
+              </DialogHeader>
+              <div className="grid max-h-[70vh] gap-3 overflow-y-auto sm:grid-cols-2">
+                {listing.conditionCommitmentUrls.map((u, i) => (
+                  <CommitmentImage key={u} url={u} index={i + 1} />
+                ))}
+              </div>
+            </DialogContent>
+          </Dialog>
           {!approved && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <input
@@ -407,5 +431,21 @@ function HighValueReview({ listing }: { listing: AdminListing }) {
         </>
       )}
     </div>
+  );
+}
+
+// Hồ sơ có thể là ảnh hoặc tệp khác; ảnh không tải được thì còn đường dẫn để mở tệp
+function CommitmentImage({ url, index }: { url: string; index: number }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+      {failed ? (
+        <div className="flex h-40 items-center justify-center text-sm font-semibold text-[#2a7bd9] underline">Mở tệp {index}</div>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={`Hồ sơ cam kết ${index}`} onError={() => setFailed(true)} className="h-56 w-full object-contain" />
+      )}
+      <p className="px-3 py-1.5 text-xs text-slate-500">Ảnh {index}</p>
+    </a>
   );
 }
