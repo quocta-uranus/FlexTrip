@@ -21,6 +21,9 @@ type QualityResult = {
   breakdown: Record<string, number>;
 };
 
+// Tạm ẩn nút chấm điểm; bật lại bằng true, logic và hiển thị kết quả vẫn còn nguyên.
+const SHOW_QUALITY_SCORE = false;
+
 export function AiDescriptionPanel({
   title, description, category, location, amenities, price,
   onDescription, onOptimized,
@@ -91,7 +94,7 @@ export function AiDescriptionPanel({
         )}
 
         {/* Action buttons */}
-        <div className="grid gap-2.5 sm:grid-cols-3">
+        <div className={`grid gap-2.5 ${SHOW_QUALITY_SCORE ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           {/* Generate */}
           <button
             type="button"
@@ -155,6 +158,7 @@ export function AiDescriptionPanel({
           </button>
 
           {/* Quality score */}
+          {SHOW_QUALITY_SCORE && (
           <button
             type="button"
             onClick={() => runAi('quality')}
@@ -181,6 +185,7 @@ export function AiDescriptionPanel({
               </p>
             </div>
           </button>
+          )}
         </div>
 
         {/* Quality result */}
