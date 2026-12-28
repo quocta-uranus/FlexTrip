@@ -31,6 +31,7 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
 import { ReputationModule } from './modules/reputation/reputation.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
+import { TripsModule } from './modules/trips/trips.module';
 import { PriceAiModule } from './modules/price-ai/price-ai.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PaymentAiModule } from './modules/payment-ai/payment-ai.module';
@@ -80,6 +81,7 @@ import { ProviderIncentivesModule } from './modules/provider-incentives/provider
     ReputationModule,
     ContractsModule,
     WishlistModule,
+    TripsModule,
     PriceAiModule,
     PaymentsModule,
     PaymentAiModule,

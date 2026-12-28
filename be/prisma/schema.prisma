@@ -1843,3 +1843,97 @@ model ProviderIncentive {
 
   @@index([isTopRated, validUntil])
 }
+
+// ─── Trips (TripBudget app): group planning and shared expenses ───
+// Ids come from the phones (UUID) so a trip made offline keeps them.
+
+enum TripRecordKind {
+  ITEM
+  BUDGET
+  EXPENSE
+  PAYMENT
+}
+
+model Trip {
+  id        String    @id
+  name      String
+  startDate String
+  endDate   String
+  currency  String
+  place     String?
+  // Rises with every change; clients ask for everything after the last seq they saw.
+  seq       Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  members TripMember[]
+  records TripRecord[]
+  invites TripInvite[]
+  history TripHistory[]
+}
+
+model TripMember {
+  id        String    @id
+  tripId    String
+  // No relation to User on purpose: a member may only be a name.
+  userId    String?
+  name      String
+  order     Int
+  isLeader  Boolean   @default(false)
+  joinedAt  DateTime?
+  seq       Int
+  deletedAt DateTime?
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, userId])
+  @@index([userId])
+  @@index([tripId, seq])
+}
+
+model TripRecord {
+  id        String         @id
+  tripId    String
+  kind      TripRecordKind
+  data      Json
+  createdBy String
+  seq       Int
+  deletedAt DateTime?
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, seq])
+}
+
+model TripInvite {
+  id         String    @id @default(cuid())
+  tripId     String
+  // Exactly one of the two: a shared code, or the email of one person.
+  codeHash   String?   @unique
+  email      String?
+  createdBy  String
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  acceptedAt DateTime?
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+  @@index([email])
+}
+
+model TripHistory {
+  id       String   @id @default(cuid())
+  tripId   String
+  recordId String
+  userId   String
+  at       DateTime @default(now())
+  before   Json?
+  after    Json
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId, at])
+}
