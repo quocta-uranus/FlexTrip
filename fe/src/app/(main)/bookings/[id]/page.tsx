@@ -201,6 +201,7 @@ function BookingDetailContent() {
   const balanceDueText = booking.balanceDueAt
     ? new Date(booking.balanceDueAt).toLocaleString('vi-VN')
     : null;
+  const rentalPaid = booking.payment?.rentalPaidAt ? Number(booking.payment.rentalAmount ?? 0) : 0;
   const daysUntilStart = Math.ceil(
     (new Date(booking.startDate).getTime() - now) / 86_400_000,
   );
@@ -212,13 +213,19 @@ function BookingDetailContent() {
       ? { amount: 0, label: 'Không mất tiền (chưa thanh toán)', warning: null }
       : bStatus === 'PENDING_APPROVAL'
       ? { amount: deposit, label: 'Hoàn 100% tiền đã trả', warning: null }
-      : bStatus === 'CONFIRMED' && daysUntilStart >= 3
-      ? { amount: deposit, label: 'Hoàn 100% tiền đã trả', warning: null }
-      : bStatus === 'CONFIRMED' && daysUntilStart < 3
+      : bStatus === 'CONFIRMED' && daysUntilStart > 7
+      ? { amount: deposit + rentalPaid, label: 'Hoàn 100% tiền thuê đã trả', warning: null }
+      : bStatus === 'CONFIRMED' && daysUntilStart > 3
+      ? {
+          amount: rentalPaid,
+          label: 'Không hoàn khoản trả trước',
+          warning: `Còn ${daysUntilStart} ngày đến ngày thuê: chỉ hoàn phần tiền thuê còn lại đã trả. Cọc bảo đảm được hoàn đủ.`,
+        }
+      : bStatus === 'CONFIRMED'
       ? {
           amount: 0,
-          label: 'Không hoàn khoản trả trước',
-          warning: `Còn ${daysUntilStart} ngày đến ngày thuê — huỷ trong vòng 3 ngày trước khi bắt đầu sẽ mất khoản trả trước.`,
+          label: 'Không hoàn tiền thuê',
+          warning: `Còn ${daysUntilStart} ngày đến ngày thuê: huỷ từ 3 ngày trở xuống không được hoàn tiền thuê. Cọc bảo đảm được hoàn đủ.`,
         }
       : { amount: 0, label: '—', warning: null };
 

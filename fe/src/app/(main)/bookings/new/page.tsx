@@ -220,7 +220,7 @@ function BookingCheckoutForm() {
               <div className="rounded-xl border p-4 text-sm" style={{ borderColor: '#DCEFFB', background: '#f6fbfe' }}>
                 <p className="font-medium mb-1" style={{ color: '#0f1729' }}>Chính sách huỷ</p>
                 <p style={{ color: '#5a6b85' }}>
-                  Huỷ trước 3 ngày: hoàn tiền đã trả trước. Huỷ sau 3 ngày hoặc khi đang thuê: mất khoản trả trước. Cọc bảo đảm luôn được hoàn khi huỷ.
+                  Trước khi chủ thiết bị duyệt: hoàn 100%. Sau khi duyệt: huỷ trước ngày thuê hơn 7 ngày hoàn 100%; còn 4–7 ngày hoàn phần tiền thuê, không hoàn khoản trả trước; còn từ 3 ngày trở xuống không hoàn tiền thuê. Cọc bảo đảm luôn được hoàn khi huỷ.
                 </p>
               </div></>
             )}

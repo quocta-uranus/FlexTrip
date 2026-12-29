@@ -33,7 +33,7 @@ const FAQ_LIST: FaqItem[] = [
     id: 'faq-4',
     question: 'Chính sách huỷ đơn và hoàn tiền hoạt động như thế nào?',
     answer:
-      'Nếu bạn huỷ đơn trước ngày bắt đầu thuê từ 3 ngày trở lên, hệ thống hỗ trợ huỷ và hoàn trả 100% tiền đặt cọc. Nếu huỷ trong vòng 3 ngày trước giờ nhận đồ, khoản cọc sẽ được xử lý theo điều khoản hủy nhằm hỗ trợ chi phí chuẩn bị và giữ lịch của chủ đồ.',
+      'Trước khi chủ đồ duyệt đơn, bạn huỷ được hoàn 100%. Sau khi duyệt: huỷ trước ngày thuê hơn 7 ngày được hoàn 100%; còn 4 đến 7 ngày được hoàn phần tiền thuê đã trả, không hoàn khoản trả trước; còn từ 3 ngày trở xuống không được hoàn tiền thuê. Cọc bảo đảm luôn được hoàn khi huỷ.',
   },
   {
     id: 'faq-5',
