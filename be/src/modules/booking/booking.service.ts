@@ -14,7 +14,7 @@ import {
   DeclineBookingDto, ListBookingsQueryDto,
 } from './dto/booking.dto';
 import {
-  BOOKING_QUEUE, BookingJob, HOLD_MINUTES, REMINDER_DAYS_BEFORE, throwProviderHandoverBlocked,
+  BOOKING_QUEUE, BookingJob, HOLD_MINUTES, throwProviderHandoverBlocked,
 } from './booking.constants';
 import { daysPast } from './overdue.util';
 import { PaymentsService } from '../payments/payments.service';
@@ -39,6 +39,8 @@ const BOOKING_INCLUDE = {
     },
   },
 } satisfies Prisma.BookingInclude;
+
+import { CANCELLATION_POLICY } from '../contracts/contract.content';
 
 @Injectable()
 export class BookingService {
@@ -411,16 +413,27 @@ export class BookingService {
         const daysUntilStart = Math.ceil(
           (new Date(booking.startDate).getTime() - Date.now()) / 86_400_000,
         );
-        const fullRefund = daysUntilStart >= REMINDER_DAYS_BEFORE;
+        // Mirrors Điều 9 of the contract and RefundService.calculateRefund
+        const { fullRefundDaysAbove, rentalOnlyDaysAbove } = CANCELLATION_POLICY;
+        const rentalPaid = booking.payment?.rentalPaidAt ? Number(booking.payment.rentalAmount) : 0;
+        const refundAmount =
+          daysUntilStart > fullRefundDaysAbove ? Number(booking.depositAmount) + rentalPaid
+            : daysUntilStart > rentalOnlyDaysAbove ? rentalPaid
+              : 0;
+        const outcome =
+          daysUntilStart > fullRefundDaysAbove ? 'Hoàn 100% số tiền thuê đã trả.'
+            : daysUntilStart > rentalOnlyDaysAbove ? 'Hoàn phần tiền thuê còn lại đã trả, không hoàn khoản trả trước.'
+              : 'Không hoàn tiền thuê đã trả.';
         await this.removeScheduledJobs(bookingId);
-        await this.cancelWithRefund(bookingId, !!booking.payment, cancelledBy, dto.reason, fullRefund);
+        await this.cancelWithRefund(bookingId, !!booking.payment, cancelledBy, dto.reason, refundAmount > 0);
+        // Nothing to refund still leaves the security deposit and delivery fee to hand back
+        if (refundAmount <= 0 && booking.payment && this.paymentsSvc) {
+          await this.paymentsSvc.onBookingCancelled(bookingId, cancelledBy, BookingStatus.CONFIRMED);
+        }
         await this.notify(booking.listing.providerId, NotificationType.BOOKING, 'Traveler huỷ booking',
-          `Traveler huỷ "${booking.listing.title}" (còn ${daysUntilStart} ngày). ${fullRefund ? 'Hoàn 100%.' : 'Deposit được giữ lại.'}`,
+          `Traveler huỷ "${booking.listing.title}" (còn ${daysUntilStart} ngày). ${outcome}`,
           { bookingId });
-        return {
-          message: fullRefund ? 'Đã huỷ, hoàn tiền 100%' : 'Đã huỷ, deposit không được hoàn do huỷ trong vòng 3 ngày',
-          refundAmount: fullRefund ? Number(booking.depositAmount) : 0,
-        };
+        return { message: `Đã huỷ. ${outcome} Cọc bảo đảm được hoàn đủ.`, refundAmount };
       }
 
       case BookingStatus.IN_PROGRESS:
