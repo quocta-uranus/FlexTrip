@@ -14,7 +14,7 @@ import {
   AuthenticatedRequest,
 } from '../auth/guards/access-token.guard';
 import { UsersService } from './users.service';
-import { UpdateUserDto } from './users.dto';
+import { DeleteAccountDto, UpdateUserDto } from './users.dto';
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -33,6 +33,12 @@ export class UsersController {
   @ApiOperation({ summary: 'PROF-01: Cập nhật hồ sơ' })
   updateMe(@Req() req: AuthenticatedRequest, @Body() dto: UpdateUserDto) {
     return this.svc.updateMe(req.authUserId, dto, req);
+  }
+
+  @Delete('me')
+  @ApiOperation({ summary: 'Xóa tài khoản: ẩn danh, hỏi lại mật khẩu' })
+  remove(@Req() req: AuthenticatedRequest, @Body() dto: DeleteAccountDto) {
+    return this.svc.deleteAccount(req.authUserId, dto.password);
   }
 
   @Get('me/sessions')
