@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsArray, IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
 import { Gender } from '@prisma/client';
 
 export class UpdateUserDto {
@@ -58,4 +58,10 @@ export class UpdateUserDto {
   @IsArray()
   @IsString({ each: true })
   languages?: string[];
+}
+
+export class DeleteAccountDto {
+  @IsString()
+  @MinLength(1)
+  password: string;
 }

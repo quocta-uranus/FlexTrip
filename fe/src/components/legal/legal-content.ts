@@ -24,7 +24,7 @@ export interface LegalPart {
 export const LEGAL_META = {
   title: 'Bộ chính sách sử dụng nền tảng FlexTrip',
   version: '1.0',
-  updatedAt: '23/11/2026',
+  updatedAt: '29/12/2026',
   scope: 'Người truy cập, Traveler, Provider và Staff sử dụng FlexTrip tại Việt Nam.',
   notice:
     'Khi đăng ký tài khoản, đặt thuê, ký hợp đồng điện tử hoặc tiếp tục sử dụng FlexTrip sau khi được thông báo, bạn xác nhận đã đọc và đồng ý với chính sách này. Các quy định bắt buộc của pháp luật luôn được ưu tiên áp dụng.',
@@ -379,6 +379,15 @@ export const LEGAL_PARTS: LegalPart[] = [
               'Kỹ thuật: thông tin thiết bị và phiên đăng nhập để bảo mật tài khoản.',
             ],
           },
+          {
+            heading: 'Ứng dụng TripBudget trên điện thoại',
+            bullets: [
+              'Không đăng nhập: chuyến đi, lịch trình, chi tiêu và ảnh hoá đơn chỉ lưu trên máy của bạn.',
+              'Khi mời hoặc tham gia nhóm: tên chuyến, thành viên, lịch trình, ngân sách và khoản chi được lưu trên máy chủ FlexTrip để đồng bộ cho các thành viên. Ảnh bìa và ảnh hoá đơn không được gửi lên.',
+              'Ảnh đại diện bạn chọn được gửi lên máy chủ. Nhắc lịch do điện thoại tự hiển thị.',
+              'Ứng dụng không chứa quảng cáo và không theo dõi bạn giữa các ứng dụng.',
+            ],
+          },
         ],
       },
       {
@@ -429,6 +438,8 @@ export const LEGAL_PARTS: LegalPart[] = [
           {
             bullets: [
               'Xem và chỉnh sửa thông tin cá nhân trong trang hồ sơ.',
+              'Xoá tài khoản ngay trong ứng dụng TripBudget: Cài đặt, rồi Xoá tài khoản. Nếu không còn ứng dụng, gửi yêu cầu qua trang Hỗ trợ.',
+              'Khi xoá, thông tin nhận diện của bạn bị gỡ. Đơn thuê, hợp đồng và thanh toán được giữ lại không kèm thông tin đó; trong chuyến nhóm, tên bạn đã dùng vẫn hiện cho các thành viên khác. Chưa xoá được khi còn đơn thuê chưa xong hoặc còn tiền trong Ví.',
               'Quản lý các phiên đăng nhập và thiết bị của bạn.',
               'Yêu cầu hỗ trợ khi muốn xoá hoặc hạn chế xử lý dữ liệu, trừ phần dữ liệu FlexTrip phải giữ theo quy định.',
               'Rút lại sự đồng ý đối với thông báo không bắt buộc.',

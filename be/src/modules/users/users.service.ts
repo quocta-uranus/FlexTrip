@@ -1,3 +1,7 @@
+import { Inject } from '@nestjs/common';
+import { Redis } from 'ioredis';
+import { REDIS_CLIENT } from '../../common/redis/redis.module';
+import { deleteAccount } from './account-deletion';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Role } from '@prisma/client';
@@ -6,7 +10,14 @@ import { toAbsoluteUrl } from '../../common/absolute-url.util';
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) {}
+
+  deleteAccount(userId: string, password: string) {
+    return deleteAccount(this.prisma, this.redis, userId, password);
+  }
 
   async getMe(userId: string, req?: import('express').Request) {
     const u = await this.prisma.user.findUnique({
